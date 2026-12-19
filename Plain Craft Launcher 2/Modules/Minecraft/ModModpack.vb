@@ -119,6 +119,24 @@ Public Module ModModpack
         c.ThrowIfCancellationRequested()
         FileUtils.ExtractToDirectory(FileAddress, InstallTemp, c, p)
     End Sub
+    Private Sub ModpackInstallState(Loader As LoaderBase)
+        If Loader.State = LoadState.Finished Then
+            MarkModpackInstalled(DirectCast(Loader, LoaderCombo(Of String)).Input)
+        End If
+        McInstallState(Loader)
+    End Sub
+
+    Private Sub MarkModpackInstalled(VersionFolder As String)
+        WriteIni(Path.Combine(VersionFolder, "PCL\Setup.ini"), "LinkModsPending", "True")
+    End Sub
+
+    Friend Function TakeModpackFirstLaunch(Instance As McInstance) As Boolean
+        Dim SetupFile = Instance.PathVersion & "PCL\Setup.ini"
+        If ReadIni(SetupFile, "LinkModsPending") <> "True" Then Return False
+        DeleteIniKey(SetupFile, "LinkModsPending")
+        Return True
+    End Function
+
     ''' <summary>
     ''' 从整合包的 override 目录复制文件，同时设置 PCL 的配置文件与版本隔离。
     ''' 对路径末尾是否为 \ 没有要求。
@@ -354,7 +372,7 @@ Public Module ModModpack
         End If
 
         '启动
-        Dim Loader As New LoaderCombo(Of String)(LoaderName, Loaders) With {.OnStateChanged = AddressOf McInstallState}
+        Dim Loader As New LoaderCombo(Of String)(LoaderName, Loaders) With {.OnStateChanged = AddressOf ModpackInstallState}
         Loader.Start(VersionFolder)
         LoaderTaskbarAdd(Loader)
         FrmMain.BtnExtraDownload.ShowRefresh()
@@ -481,7 +499,7 @@ Public Module ModModpack
         End If
 
         '启动
-        Dim Loader As New LoaderCombo(Of String)(LoaderName, Loaders) With {.OnStateChanged = AddressOf McInstallState}
+        Dim Loader As New LoaderCombo(Of String)(LoaderName, Loaders) With {.OnStateChanged = AddressOf ModpackInstallState}
         Loader.Start(VersionFolder)
         LoaderTaskbarAdd(Loader)
         FrmMain.BtnExtraDownload.ShowRefresh()
@@ -529,7 +547,7 @@ Public Module ModModpack
             Throw New OperationCanceledException
         End If
         '启动
-        Dim Loader As New LoaderCombo(Of String)(LoaderName, Loaders) With {.OnStateChanged = AddressOf McInstallState}
+        Dim Loader As New LoaderCombo(Of String)(LoaderName, Loaders) With {.OnStateChanged = AddressOf ModpackInstallState}
         Loader.Start(VersionFolder)
         LoaderTaskbarAdd(Loader)
         FrmMain.BtnExtraDownload.ShowRefresh()
@@ -662,7 +680,7 @@ Public Module ModModpack
         End If
 
         '启动
-        Dim Loader As New LoaderCombo(Of String)(LoaderName, Loaders) With {.OnStateChanged = AddressOf McInstallState}
+        Dim Loader As New LoaderCombo(Of String)(LoaderName, Loaders) With {.OnStateChanged = AddressOf ModpackInstallState}
         Loader.Start(VersionFolder)
         LoaderTaskbarAdd(Loader)
         FrmMain.BtnExtraDownload.ShowRefresh()
@@ -747,7 +765,7 @@ Public Module ModModpack
         End If
 
         '启动
-        Dim Loader As New LoaderCombo(Of String)(LoaderName, Loaders) With {.OnStateChanged = AddressOf McInstallState}
+        Dim Loader As New LoaderCombo(Of String)(LoaderName, Loaders) With {.OnStateChanged = AddressOf ModpackInstallState}
         'If Archive IsNot Nothing Then Archive.Dispose() '解除占用，以免在加载器中触发 “正由另一进程使用，因此该进程无法访问此文件”
         Loader.Start(VersionFolder)
         LoaderTaskbarAdd(Loader)
@@ -843,6 +861,9 @@ Public Module ModModpack
             New LoaderTask(Of String, Integer)("解压压缩包",
             Sub(Task As LoaderTask(Of String, Integer))
                 ExtractModpackFiles(TargetFolder, FileAddress, Task.CreateCancellationToken(), Task.CreateSyncProgressProvider(ToPercentage:=0.95))
+                For Each Folder In DirectoryUtils.GetInfo(TargetFolder & ArchiveBaseFolder & "versions").GetDirectories()
+                    If FileUtils.Exists(Path.Combine(Folder.FullName, Folder.Name & ".json")) Then MarkModpackInstalled(Folder.FullName)
+                Next
                 '加入文件夹列表
                 PageSelectLeft.AddFolder(TargetFolder & ArchiveBaseFolder, PathUtils.GetLastPart(TargetFolder), False)
                 Thread.Sleep(400) '避免文件争用

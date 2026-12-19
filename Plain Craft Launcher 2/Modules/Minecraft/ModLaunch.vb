@@ -143,6 +143,10 @@ Public Module ModLaunch
                     Loaders.Insert(3, New LoaderTask(Of Integer, Integer)("内存优化", AddressOf McLaunchMemoryOptimize) With {.ProgressWeight = 30})
                 Case 2 '关闭
             End Select
+            If Not IsSavingBatch AndAlso TakeModpackFirstLaunch(McInstanceSelected) Then
+                Dim Completion = RunInUiWait(Function() PageInstanceMod.PrepareLinkMods(McInstanceSelected, FirstLaunch:=True))
+                If Completion IsNot Nothing Then Loaders.Insert(0, Completion)
+            End If
             Dim LaunchLoader As New LoaderCombo(Of Object)("Minecraft 启动", Loaders) With {.Show = False}
             If McLoginLoader.State = LoadState.Finished Then McLoginLoader.State = LoadState.Waiting '要求重启登录主加载器，它会自行决定是否启动副加载器
             '等待加载器执行并更新 UI

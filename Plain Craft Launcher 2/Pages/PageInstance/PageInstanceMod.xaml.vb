@@ -255,76 +255,14 @@ Public Class PageInstanceMod
     Private Shared ReadOnly CompletingModFolders As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
 
     Private Sub BtnManageLinkMods_Click() Handles BtnManageLinkMods.Click, BtnHintLinkMods.Click
-        Dim Instance = PageInstanceLeft.Instance
         Try
-            Dim Version = Instance.Version
-            If Not Version.ModLoaders.Flags.Any() OrElse Version.VanillaName = "Unknown" Then
-                Hint("当前版本需要可识别的 Minecraft 版本和模组加载器。", HintType.Red)
-                Return
-            End If
-            Dim Folder = Instance.PathIndie & "mods\"
-            Dim FolderKey = PathUtils.ForCompare(Folder)
-            If McInstanceLock.IsLocked(Instance) OrElse CompletingModFolders.Contains(FolderKey) OrElse
-               UpdatingInstanceModFolders.Contains(Folder) Then
-                Hint("该版本的文件正在被修改，请稍后再补全联机模组！", HintType.Red)
-                Return
-            End If
-            Dim Names = LinkModCompletion.ParseNames(Settings.Get(Of String)("LinkModList"))
-            If Names.Count = 0 Then
-                MyMsgBox("请先在「设置 → 其他 → 联机模组」中填写要补全的模组。", "补全联机模组")
-                Return
-            End If
-
-            Dim Selected = MyMsgBoxMultiSelect(
-                Async Function(Cancellation)
-                    Dim Items = Await Task.Run(Function() LinkModCompletion.Inspect(Names, Folder, Version, Cancellation), Cancellation)
-                    Return Items.Select(Function(Item) ToLinkModListItem(Item)).ToList()
-                End Function, "补全联机模组", "勾选要补全的模组，所需的前置模组会一并安装。", "补全所选").
-                Select(Function(Item) DirectCast(Item.Tag, LinkModCompletion.Entry)).ToList()
-            If Selected.Count = 0 Then Return
-            Dim Unavailable = Selected.Where(Function(Item) Item.Download Is Nothing).ToList()
-            If Unavailable.Count > 0 Then
-                Selected.RemoveAll(Function(Item) Item.Download Is Nothing)
-                Dim Details = String.Join(vbCrLf, Unavailable.Select(Function(Item) $"· {Item.Name}：{Item.Status}"))
-                Dim Message = $"以下模组无法为 Minecraft {Version.VanillaName}（{Version.ModLoaders}）补全。" & vbCrLf & vbCrLf & Details
-                If Selected.Count = 0 Then
-                    MyMsgBox(Message, "无法补全联机模组", IsWarn:=True)
-                    Return
-                End If
-                If MyMsgBox(Message, "部分联机模组无法补全", "补全其余模组", "取消", IsWarn:=True) <> 1 Then Return
-            End If
-            If Not DirectoryUtils.Exists(Instance.PathVersion) OrElse Not PathUtils.IsSame(Instance.PathIndie & "mods\", Folder) Then
-                Hint("版本位置已变更，请重新检查联机模组！", HintType.Red)
-                Return
-            End If
-
-            Dim Worker As New RedoableWorker(
-                Sub(Cancellation, Progress) LinkModCompletion.Install(Selected, Folder, Version, Cancellation.GetValueOrDefault(), Progress))
-            Dim Loader As New LoaderCombo(Of Integer)(Instance.Name & " 联机模组补全",
-                {New LoaderWorker("下载并安装联机模组", Worker)})
-            If CompletingModFolders.Contains(FolderKey) OrElse UpdatingInstanceModFolders.Contains(Folder) OrElse
-               Not McInstanceLock.TryAcquire(Worker, Instance.PathVersion) Then
-                Hint("该版本的文件正在被修改，请稍后再补全联机模组！", HintType.Red)
-                Return
-            End If
-            CompletingModFolders.Add(FolderKey)
+            Dim Task = PrepareLinkMods(PageInstanceLeft.Instance)
+            If Task Is Nothing Then Return
+            Dim Loader As New LoaderCombo(Of Integer)(PageInstanceLeft.Instance.Name & " 联机模组补全", {Task})
             Loader.OnStateChanged = Sub(Current)
                                         If Current.State <> LoadState.Failed Then LoaderStateChangedHintOnly(Current)
                                     End Sub
-            AddHandler Worker.Failed, Sub(ex) RunInUi(Sub() MyMsgBox(ex.GetDisplay(False), "补全联机模组失败", IsWarn:=True))
-            AddHandler Worker.Stopped,
-                Sub()
-                    RunInUi(
-                        Sub()
-                            CompletingModFolders.Remove(FolderKey)
-                            If FrmMain.PageCurrent = FormMain.PageType.InstanceSetup AndAlso
-                               FrmMain.PageCurrentSub = FormMain.PageSubType.InstanceMod AndAlso
-                               PageInstanceLeft.Instance IsNot Nothing AndAlso
-                               PathUtils.IsSame(PageInstanceLeft.Instance.PathIndie & "mods\", Folder) Then
-                                ReloadModList(True)
-                            End If
-                        End Sub)
-                End Sub
+            AddHandler Task.Worker.Failed, Sub(ex) RunInUi(Sub() MyMsgBox(ex.GetDisplay(False), "补全联机模组失败", IsWarn:=True))
             Loader.Start(1)
             LoaderTaskbarAdd(Loader)
             FrmMain.BtnExtraDownload.ShowRefresh()
@@ -334,13 +272,92 @@ Public Class PageInstanceMod
         End Try
     End Sub
 
+    Friend Shared Function PrepareLinkMods(Instance As McInstance, Optional FirstLaunch As Boolean = False) As LoaderWorker
+        Dim Version = Instance.Version
+        If Not Version.ModLoaders.Flags.Any() OrElse Version.VanillaName = "Unknown" Then
+            If Not FirstLaunch Then Hint("当前版本需要可识别的 Minecraft 版本和模组加载器。", HintType.Red)
+            Return Nothing
+        End If
+        Dim Folder = Instance.PathIndie & "mods\"
+        Dim FolderKey = PathUtils.ForCompare(Folder)
+        If McInstanceLock.IsLocked(Instance) OrElse CompletingModFolders.Contains(FolderKey) OrElse
+           UpdatingInstanceModFolders.Contains(Folder) Then
+            Hint("该版本的文件正在被修改，请稍后再补全联机模组！", HintType.Red)
+            Return Nothing
+        End If
+        Dim Names = LinkModCompletion.ParseNames(Settings.Get(Of String)("LinkModList"))
+        If Names.Count = 0 Then
+            If Not FirstLaunch Then MyMsgBox("请先在「设置 → 其他 → 联机模组」中填写要补全的模组。", "补全联机模组")
+            Return Nothing
+        End If
+
+        If FirstLaunch AndAlso MyMsgBox($"首次启动整合包「{Instance.Name}」，是否先补全联机模组？" & vbCrLf &
+            "你可以选择需要的模组，安装完成后将自动继续启动。", "补全联机模组", "选择模组", "直接启动") <> 1 Then Return Nothing
+
+        Dim Selected = MyMsgBoxMultiSelect(
+            Async Function(Cancellation)
+                Dim Items = Await Task.Run(Function() LinkModCompletion.Inspect(Names, Folder, Version, Cancellation), Cancellation)
+                Return Items.Select(Function(Item) ToLinkModListItem(Item)).ToList()
+            End Function, "补全联机模组", "勾选要补全的模组，所需的前置模组会一并安装。", "补全所选").
+            Select(Function(Item) DirectCast(Item.Tag, LinkModCompletion.Entry)).ToList()
+        If Selected.Count = 0 Then Return Nothing
+        Dim Unavailable = Selected.Where(Function(Item) Item.Download Is Nothing).ToList()
+        If Unavailable.Count > 0 Then
+            Selected.RemoveAll(Function(Item) Item.Download Is Nothing)
+            Dim Details = String.Join(vbCrLf, Unavailable.Select(Function(Item) $"· {Item.Name}：{Item.Status}"))
+            Dim Message = $"以下模组无法为 Minecraft {Version.VanillaName}（{Version.ModLoaders}）补全。" & vbCrLf & vbCrLf & Details
+            If Selected.Count = 0 Then
+                MyMsgBox(Message, "无法补全联机模组", IsWarn:=True)
+                Return Nothing
+            End If
+            If MyMsgBox(Message, "部分联机模组无法补全", "补全其余模组", "取消", IsWarn:=True) <> 1 Then Return Nothing
+        End If
+        If Not DirectoryUtils.Exists(Instance.PathVersion) OrElse Not PathUtils.IsSame(Instance.PathIndie & "mods\", Folder) Then
+            Hint("版本位置已变更，请重新检查联机模组！", HintType.Red)
+            Return Nothing
+        End If
+
+        Dim Worker As New RedoableWorker(
+            Sub(Cancellation, Progress) LinkModCompletion.Install(Selected, Folder, Version, Cancellation.GetValueOrDefault(), Progress))
+        If CompletingModFolders.Contains(FolderKey) OrElse UpdatingInstanceModFolders.Contains(Folder) OrElse
+           Not McInstanceLock.TryAcquire(Worker, Instance.PathVersion) Then
+            Hint("该版本的文件正在被修改，请稍后再补全联机模组！", HintType.Red)
+            Return Nothing
+        End If
+        CompletingModFolders.Add(FolderKey)
+        AddHandler Worker.Stopped,
+            Sub()
+                RunInUi(
+                    Sub()
+                        CompletingModFolders.Remove(FolderKey)
+                        If FrmMain.PageCurrent = FormMain.PageType.InstanceSetup AndAlso
+                           FrmMain.PageCurrentSub = FormMain.PageSubType.InstanceMod AndAlso
+                           PageInstanceLeft.Instance IsNot Nothing AndAlso
+                           PathUtils.IsSame(PageInstanceLeft.Instance.PathIndie & "mods\", Folder) Then
+                            FrmInstanceMod?.ReloadModList(True)
+                        End If
+                    End Sub)
+            End Sub
+        Return New LoaderWorker("下载并安装联机模组", Worker)
+    End Function
+
     Private Shared Function ToLinkModListItem(Item As LinkModCompletion.Entry) As MyListItem
         Dim Project = Item.Project
         Dim Title = If(Project Is Nothing, Item.Name, Project.GetControlTitle(False).Title)
-        Dim Info = If(Project IsNot Nothing AndAlso Title <> Project.RawName, Project.RawName & " · ", "") & Item.Status
+        Dim OriginalName = If(Project IsNot Nothing AndAlso Title <> Project.RawName, " · " & Project.RawName, "")
+        Dim Info = Item.Status & OriginalName
         Dim Row As New MyListItem With {
             .Title = Title, .Info = Info, .Height = 48, .Tag = Item, .ToolTip = If(Item.Download?.FileName, Info),
             .Logo = If(Project?.LogoUrl, PathImage & "Icons/NoIcon.png"), .IsEnabled = Not Item.IsPresent}
+        Dim Status As New Run(Item.Status) With {.FontWeight = FontWeights.Bold}
+        If Item.IsPresent Then
+            Status.Foreground = If(Item.Status = "已安装", Brushes.SeaGreen, Brushes.DarkGoldenrod)
+        Else
+            Status.SetResourceReference(Run.ForegroundProperty, If(Item.Download Is Nothing, "ColorBrushRedDark", "ColorBrush2"))
+        End If
+        Row.LabInfo.Inlines.Clear()
+        Row.LabInfo.Inlines.Add(Status)
+        If OriginalName <> "" Then Row.LabInfo.Inlines.Add(OriginalName)
         If TypeOf Row.PathLogo Is MyImage Then Project.ApplyLogoToMyImage(DirectCast(Row.PathLogo, MyImage))
         Return Row
     End Function
