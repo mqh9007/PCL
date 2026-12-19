@@ -211,6 +211,7 @@ jobs:
         run: |
           $tag = $env:GITHUB_REF_NAME
           $code = [int]$tag.Substring('pcl-v'.Length)
+          $releaseTitle = "Plain Craft Launcher 2 $env:PCL_RELEASE_NAME"
           $releasePages = gh api --paginate --slurp "repos/$env:GITHUB_REPOSITORY/releases?per_page=100"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $pages = ($releasePages -join "`n") | ConvertFrom-Json -NoEnumerate
@@ -228,8 +229,8 @@ jobs:
           if ($existing) {
             gh release upload $tag release/PCL.exe release/update.json --clobber --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            gh release edit $tag --draft=false --prerelease=false --latest --title "$env:PCL_RELEASE_NAME" --repo $env:GITHUB_REPOSITORY
+            gh release edit $tag --draft=false --prerelease=false --latest --title $releaseTitle --repo $env:GITHUB_REPOSITORY
           } else {
-            gh release create $tag release/PCL.exe release/update.json --verify-tag --latest --title "$env:PCL_RELEASE_NAME" --generate-notes --repo $env:GITHUB_REPOSITORY
+            gh release create $tag release/PCL.exe release/update.json --verify-tag --latest --title $releaseTitle --generate-notes --repo $env:GITHUB_REPOSITORY
           }
           exit $LASTEXITCODE

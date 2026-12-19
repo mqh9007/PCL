@@ -58,5 +58,5 @@
   ```
 
 - 发布版本名采用 `[原项目版本号]-pm-[自定义]`，例如 `2.99.1.1-pm-1`。发布前在 `ModBase.vb` 中设置 `LauncherReleaseSuffix`。后缀可用字母和数字，分段时用 `.` 或 `-`。
-- 将发布提交打上递增标签，如 `pcl-v1`、`pcl-v2`，并推送标签。标签序号用于比较更新；Build 工作流使用发布版本名作为 Release 标题，并发布 `PCL.exe` 与签名清单 `update.json`。需要将本次更新标记为重大更新时，发布前把仓库变量 `PCL_UPDATE_CRITICAL` 设为 `true`，发布后清空。
+- 将发布提交打上递增标签，如 `pcl-v1`、`pcl-v2`，并推送标签。标签序号用于比较更新；Build 工作流使用 `Plain Craft Launcher 2 [发布版本名]` 作为 Release 标题，并发布 `PCL.exe` 与签名清单 `update.json`。需要将本次更新标记为重大更新时，发布前把仓库变量 `PCL_UPDATE_CRITICAL` 设为 `true`，发布后清空。
 - 首次手动下载并运行 Release 中的 `PCL.exe`。后续版本可从「设置 → 启动器」或「更多 → 关于」检查。启动器在退出时安装已下载的更新，并在原程序旁保留 `.pcl-update.bak` 备份。
