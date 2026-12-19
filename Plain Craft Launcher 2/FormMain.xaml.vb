@@ -24,7 +24,7 @@ Public Class FormMain
             If LastVersion < 415 Then 'Release 2.99.0.1
                 FeatureList.Add(New KeyValuePair(Of Integer, String)(1, "优化：为设置更新添加部分黑名单"))
             End If
-            If LastVersion < 413 Then 'Release 2.99.0.0
+            If LastVersion < 413 AndAlso Not EnableMinecraftDownloads Then 'Release 2.99.0.0
                 FeatureList.Add(New KeyValuePair(Of Integer, String)(5, "删除：PCL 不再提供 MC 下载功能，非常抱歉 qwq……"))
             End If
             If LastVersion < 411 Then 'Release 2.14.0.0
@@ -129,7 +129,7 @@ Public Class FormMain
             If LastVersion < 416 Then 'Snapshot 2.99.0.1
                 FeatureList.Add(New KeyValuePair(Of Integer, String)(1, "优化：为设置更新添加部分黑名单"))
             End If
-            If LastVersion < 414 Then 'Snapshot 2.99.0.0
+            If LastVersion < 414 AndAlso Not EnableMinecraftDownloads Then 'Snapshot 2.99.0.0
                 FeatureList.Add(New KeyValuePair(Of Integer, String)(5, "删除：PCL 不再提供 MC 下载功能，非常抱歉 qwq……"))
             End If
             If LastVersion < 412 Then 'Snapshot 2.14.0.0
@@ -1104,7 +1104,7 @@ Public Class FormMain
                     RunInUi(Sub() FrmMain.PageChange(FormMain.PageType.TaskManager))
                     Return
                 Catch ex As Exception
-                    If Not HasDeveloperKey AndAlso ex.Message = "PCL 不再提供 MC 下载功能，非常抱歉 qwq……" Then
+                    If Not EnableMinecraftDownloads AndAlso ex.Message = "PCL 不再提供 MC 下载功能，非常抱歉 qwq……" Then
                         Hint(ex.Message, HintType.Red)
                         Return
                     End If

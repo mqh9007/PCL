@@ -8,7 +8,7 @@ Public Module ModModpack
     ''' 弹窗要求选择一个整合包文件并进行安装。
     ''' </summary>
     Public Sub ModpackInstall()
-        If Not HasDeveloperKey Then
+        If Not EnableMinecraftDownloads Then
             Hint("PCL 不再提供 MC 下载功能，非常抱歉 qwq……", HintType.Red)
             Return
         End If
@@ -85,7 +85,7 @@ Public Module ModModpack
                 End If
             End Try
             '执行对应的安装方法
-            If Not HasDeveloperKey Then Throw New Exception("PCL 不再提供 MC 下载功能，非常抱歉 qwq……")
+            If Not EnableMinecraftDownloads Then Throw New Exception("PCL 不再提供 MC 下载功能，非常抱歉 qwq……")
             Select Case PackType
                 Case 0
                     Logger.Info("整合包种类：CurseForge")

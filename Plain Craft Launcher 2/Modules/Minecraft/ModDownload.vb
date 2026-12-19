@@ -1,5 +1,7 @@
 Public Module ModDownload
 
+    Friend Const EnableMinecraftDownloads As Boolean = True
+
 #Region "DlClient* | Minecraft 客户端"
 
     ''' <summary>
