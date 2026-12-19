@@ -53,4 +53,5 @@ Imports System.Runtime.InteropServices
 
 <Assembly: AssemblyVersion("2.99.1.1")>
 <Assembly: AssemblyFileVersion("2.99.1.1")>
+<Assembly: AssemblyInformationalVersion(Global.PCL.ModBase.LauncherReleaseName)>
 <Assembly: NeutralResourcesLanguage("")>

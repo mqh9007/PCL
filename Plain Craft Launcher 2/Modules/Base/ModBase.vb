@@ -7,6 +7,8 @@ Public Module ModBase
 
     '下列版本信息由更新器自动修改
     Public Const VersionBaseName As String = "2.99.1.1" '显示用版本名
+    Public Const LauncherReleaseSuffix As String = "1"
+    Public Const LauncherReleaseName As String = VersionBaseName & "-pm-" & LauncherReleaseSuffix
     Public Const CommitHash As String = "" 'Commit Hash，由 GitHub Workflow 自动替换
     Public Const LaunchServerListPreset As String = ""
     Public Const LinkModListPresetBase64 As String = ""
@@ -17,7 +19,7 @@ Public Module ModBase
 #End If
 
     '版本信息
-    Public Const VersionDisplay As String = BuildTypeDisplay & " " & VersionBaseName
+    Public Const VersionDisplay As String = BuildTypeDisplay & " " & LauncherReleaseName
 #If DEBUG Then
     Public Const BuildTypeDisplay As String = "开发版"
     Public Const BuildType As BuildTypes = BuildTypes.Debug

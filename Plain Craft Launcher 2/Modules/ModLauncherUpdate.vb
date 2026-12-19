@@ -58,7 +58,13 @@ Friend Module ModLauncherUpdate
 
     Friend Sub UpdateCheckByButton()
         If Not IsConfigured Then
-            Hint("此构建未接入正式版更新源。")
+            RunInUi(
+                Sub()
+                    If MyMsgBox("当前构建无法在应用内检查更新。你可以打开 GitHub 发布页查看并手动下载正式版。",
+                                "启动器更新", "打开发布页", "取消") = 1 Then
+                        OpenWebsite(ReleaseBase)
+                    End If
+                End Sub)
             Return
         End If
         BeginCheck(True)
