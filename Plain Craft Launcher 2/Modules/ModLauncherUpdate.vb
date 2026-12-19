@@ -13,6 +13,8 @@ Friend Module ModLauncherUpdate
     Private Const UpdatePublicKey As String = ""
     Private Const ReleaseBase As String = "https://github.com/" & Repository & "/releases/"
     Private Const ManifestName As String = "update.json"
+    Private Const ManifestAddress As String = "https://raw.githubusercontent.com/" & Repository & "/pcl-update-feed/" & ManifestName
+    Private Const ReleasePackageName As String = "Plain.Craft.Launcher.2.exe"
     Private Const PackageName As String = "PCL.exe"
     Private Const HelperName As String = "Updater.exe"
     Private Const StagingPrefix As String = ".pcl-fork-update-"
@@ -88,7 +90,7 @@ Friend Module ModLauncherUpdate
 
             Dim ManifestBytes As Byte()
             Using Buffer As New MemoryStream()
-                Download(New Uri(ReleaseBase & "latest/download/" & ManifestName), Buffer, MaxManifestSize, Nothing, TimeSpan.FromSeconds(30))
+                Download(New Uri(ManifestAddress), Buffer, MaxManifestSize, Nothing, TimeSpan.FromSeconds(30))
                 ManifestBytes = Buffer.ToArray()
             End Using
             Dim Manifest = ReadSignedManifest(ManifestBytes)
@@ -175,7 +177,7 @@ Friend Module ModLauncherUpdate
             For Hop As Integer = 0 To 4
                 If Address.Scheme <> Uri.UriSchemeHttps OrElse Not Address.IsDefaultPort OrElse Address.UserInfo.Length <> 0 OrElse
                    (Address.Host <> "github.com" AndAlso Address.Host <> "release-assets.githubusercontent.com" AndAlso
-                    Address.Host <> "objects.githubusercontent.com") Then
+                    Address.Host <> "objects.githubusercontent.com" AndAlso Address.AbsoluteUri <> ManifestAddress) Then
                     Throw New InvalidDataException("更新下载地址无效。")
                 End If
                 Using Response = Client.GetAsync(Address, HttpCompletionOption.ResponseHeadersRead, Deadline.Token).GetAwaiter().GetResult()
@@ -212,7 +214,7 @@ Friend Module ModLauncherUpdate
         Directory.CreateDirectory(Stage)
         Try
             Dim Package = Path.Combine(Stage, PackageName)
-            Dim Address As New Uri(ReleaseBase & "download/pcl-v" & Manifest.VersionCode.ToString(CultureInfo.InvariantCulture) & "/" & PackageName)
+            Dim Address As New Uri(ReleaseBase & "download/pcl-v" & Manifest.VersionCode.ToString(CultureInfo.InvariantCulture) & "/" & ReleasePackageName)
             Using Output As New FileStream(Package, FileMode.CreateNew, FileAccess.Write)
                 Download(Address, Output, Manifest.Size, Manifest.Size, TimeSpan.FromMinutes(3))
             End Using

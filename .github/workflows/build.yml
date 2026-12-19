@@ -170,7 +170,7 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:PCL_UPDATE_SIGNING_KEY)) {
             throw 'Set the repository secret PCL_UPDATE_SIGNING_KEY.'
           }
-          $exe = Rename-Item -LiteralPath 'release\Plain Craft Launcher 2.exe' -NewName 'PCL.exe' -PassThru
+          $exe = Rename-Item -LiteralPath 'release\Plain Craft Launcher 2.exe' -NewName 'Plain.Craft.Launcher.2.exe' -PassThru
           if ($exe.Length -le 0 -or $exe.Length -gt 100MB) { throw 'The update executable is outside the supported size range.' }
           $releaseCode = [int]$env:GITHUB_REF_NAME.Substring('pcl-v'.Length)
           $versionName = $exe.VersionInfo.ProductVersion
@@ -216,24 +216,57 @@ jobs:
           $pages = ($releasePages -join "`n") | ConvertFrom-Json -NoEnumerate
           $releases = @($pages | ForEach-Object { $_ })
           $existing = $releases | Where-Object { $_.tag_name -ceq $tag } | Select-Object -First 1
-          if ($existing -and -not $existing.draft) {
-            Write-Host 'This launcher release is already published.'
-            exit 0
-          }
           foreach ($release in $releases) {
             if (-not $release.draft -and $release.tag_name -cmatch '^pcl-v([1-9][0-9]*)$' -and [long]$Matches[1] -gt $code) {
               throw 'A newer launcher update has already been published.'
             }
           }
-          # Keep PCL.exe available for clients that already use that asset name.
-          $downloadPath = 'release/Plain.Craft.Launcher.2.exe'
+          $packageName = 'Plain.Craft.Launcher.2.exe'
+          $downloadPath = "release/$packageName"
           $downloadAsset = "$downloadPath#Plain Craft Launcher 2.exe"
-          Copy-Item -LiteralPath 'release/PCL.exe' -Destination $downloadPath
-          if ($existing) {
-            gh release upload $tag $downloadAsset release/PCL.exe release/update.json --clobber --repo $env:GITHUB_REPOSITORY
+          if ($existing -and -not $existing.draft) {
+            $asset = $existing.assets | Where-Object { $_.name -ceq $packageName }
+            $digest = 'sha256:' + (Get-FileHash -LiteralPath $downloadPath -Algorithm SHA256).Hash
+            if (-not $asset -or $asset.digest -ne $digest) {
+              throw 'The published executable does not match the build. Retry the publish job using the original build artifacts.'
+            }
+          } elseif ($existing) {
+            gh release upload $tag $downloadAsset --clobber --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             gh release edit $tag --draft=false --prerelease=false --latest --title "$env:PCL_RELEASE_NAME" --repo $env:GITHUB_REPOSITORY
           } else {
-            gh release create $tag $downloadAsset release/PCL.exe release/update.json --verify-tag --latest --title "$env:PCL_RELEASE_NAME" --generate-notes --repo $env:GITHUB_REPOSITORY
+            gh release create $tag $downloadAsset --verify-tag --latest --title "$env:PCL_RELEASE_NAME" --generate-notes --repo $env:GITHUB_REPOSITORY
           }
+          exit $LASTEXITCODE
+
+      - name: Publish signed update feed
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $repoApi = "repos/$env:GITHUB_REPOSITORY"
+          $feedBranch = 'pcl-update-feed'
+          $feedRef = "refs/heads/$feedBranch"
+          $foundRefs = gh api "$repoApi/git/matching-refs/heads/$feedBranch" --jq '.[].ref'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($feedRef -cnotin $foundRefs) {
+            $tagCommit = gh api "$repoApi/commits/$env:GITHUB_REF_NAME" --jq '.sha'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh api --method POST "$repoApi/git/refs" -f ref=$feedRef -f sha=$tagCommit --silent
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+          $previousBlob = gh api "$repoApi/contents?ref=$feedBranch" --jq '.[] | select(.name == "update.json") | .sha'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $manifestPath = 'release/update.json'
+          $manifestBlob = git hash-object --no-filters $manifestPath
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($previousBlob -ceq $manifestBlob) { exit 0 }
+          $request = @{
+            branch = $feedBranch
+            message = "Publish update manifest for $env:GITHUB_REF_NAME"
+            content = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $manifestPath).Path))
+          }
+          if ($previousBlob) { $request.sha = $previousBlob }
+          $request | ConvertTo-Json -Compress | gh api --method PUT "$repoApi/contents/update.json" --input - --silent
           exit $LASTEXITCODE

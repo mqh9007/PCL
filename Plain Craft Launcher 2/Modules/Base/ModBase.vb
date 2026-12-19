@@ -7,7 +7,7 @@ Public Module ModBase
 
     '下列版本信息由更新器自动修改
     Public Const VersionBaseName As String = "2.99.1.1" '显示用版本名
-    Public Const LauncherReleaseSuffix As String = "1"
+    Public Const LauncherReleaseSuffix As String = "2"
     Public Const LauncherReleaseName As String = VersionBaseName & "-pm-" & LauncherReleaseSuffix
     Public Const CommitHash As String = "" 'Commit Hash，由 GitHub Workflow 自动替换
     Public Const LaunchServerListPreset As String = ""
