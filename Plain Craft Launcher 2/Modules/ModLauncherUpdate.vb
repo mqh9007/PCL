@@ -19,6 +19,7 @@ Friend Module ModLauncherUpdate
     Private Const HelperName As String = "Updater.exe"
     Private Const StagingPrefix As String = ".pcl-fork-update-"
     Private Const MaxManifestSize As Integer = 16 * 1024
+    Private Const MaxReleaseNotesLength As Integer = 1800
     Private Const MaxPackageSize As Integer = 100 * 1024 * 1024
     Private Const FailCriticalErrors As UInteger = 1UI
 
@@ -37,7 +38,7 @@ Friend Module ModLauncherUpdate
         Public VersionName As String
         Public Sha256 As String
         Public Size As Long
-        Public Critical As Boolean
+        Public ReleaseNotes As String
     End Class
 
     Private ReadOnly Property IsConfigured As Boolean
@@ -55,7 +56,7 @@ Friend Module ModLauncherUpdate
     Friend Sub StartLauncherUpdateCheck()
         If Not IsConfigured Then Return
         RunInNewThread(AddressOf CleanOldStaging, "清理启动器更新缓存", ThreadPriority.BelowNormal)
-        If Settings.Get(Of Integer)("SystemSystemUpdate") <> 3 Then BeginCheck(False)
+        BeginCheck(False)
     End Sub
 
     Friend Sub UpdateCheckByButton()
@@ -82,9 +83,10 @@ Friend Module ModLauncherUpdate
     End Sub
 
     Private Sub CheckForUpdate(Manual As Boolean)
+        Dim Accepted As Boolean = False
         Try
             If Volatile.Read(PendingDirectory) IsNot Nothing Then
-                If Manual Then OfferRestart()
+                If Manual Then RunInUiWait(AddressOf RestartLauncher)
                 Return
             End If
 
@@ -100,39 +102,36 @@ Friend Module ModLauncherUpdate
                 Return
             End If
 
-            Dim Mode = Settings.Get(Of Integer)("SystemSystemUpdate")
-            If Not Manual AndAlso (Mode = 3 OrElse (Mode = 2 AndAlso Not Manifest.Critical)) Then Return
-            If IsProgramEnding Then Return
-            If Manual OrElse Mode <> 0 Then
-                Dim Accepted = RunInUiWait(Function() MyMsgBox(
-                    "发现新版本 " & Manifest.VersionName & "（构建 " & Manifest.VersionCode.ToString(CultureInfo.InvariantCulture) & "）。",
-                    "启动器更新", "下载更新", "稍后") = 1)
-                If Not Accepted OrElse IsProgramEnding Then Return
-            End If
+            Dim ReleasePage = ReleaseBase & "tag/pcl-v" & Manifest.VersionCode.ToString(CultureInfo.InvariantCulture)
+            Dim Notes = If(String.IsNullOrWhiteSpace(Manifest.ReleaseNotes), "此版本未提供内置更新日志。", Manifest.ReleaseNotes)
+            Dim Message = "发现新版本 " & Manifest.VersionName & "。" & vbCrLf & vbCrLf &
+                          "更新日志" & vbCrLf & Notes & vbCrLf & vbCrLf & "下载完成后，启动器将自动重启。"
+            Accepted = RunInUiWait(Function() Not IsProgramEnding AndAlso MyMsgBox(
+                Message, "启动器更新", "下载并重启", "稍后", "查看发布页", Button3Action:=Sub() OpenWebsite(ReleasePage)) = 1)
+            If Not Accepted OrElse IsProgramEnding Then Return
 
             Hint("正在下载启动器更新……")
-            StagePackage(Manifest, ManifestBytes)
-            If Manual Then
-                OfferRestart()
-            Else
-                Hint("启动器更新已下载，将在退出时安装。", HintType.Green)
-            End If
+            Dim Stage = StagePackage(Manifest, ManifestBytes)
+            RunInUiWait(
+                Sub()
+                    If IsProgramEnding Then
+                        CleanStage(Stage)
+                        Return
+                    End If
+                    Volatile.Write(PendingDirectory, Stage)
+                    RestartLauncher()
+                End Sub)
         Catch ex As Exception
             Logger.Warn(ex, "启动器更新失败")
-            If Manual Then Hint("启动器更新失败：" & ex.Message, HintType.Red)
+            If Manual OrElse Accepted Then Hint("启动器更新失败：" & ex.Message, HintType.Red)
         Finally
             Interlocked.Exchange(CheckRunning, 0)
         End Try
     End Sub
 
-    Private Sub OfferRestart()
-        RunInUiWait(
-            Sub()
-                If IsProgramEnding OrElse FrmMain Is Nothing Then Return
-                If MyMsgBox("更新已下载。你可以现在重启 PCL，也可以在退出时安装。", "启动器更新", "立即重启", "退出时安装") = 1 Then
-                    FrmMain.EndProgram(True, RestartForUpdate:=True)
-                End If
-            End Sub)
+    Private Sub RestartLauncher()
+        If IsProgramEnding OrElse FrmMain Is Nothing Then Return
+        FrmMain.EndProgram(True, RestartForUpdate:=True)
     End Sub
 
     Friend Sub RestartAfterLauncherUpdate()
@@ -161,10 +160,11 @@ Friend Module ModLauncherUpdate
             .VersionName = Data.Value(Of String)("versionName"),
             .Sha256 = Data.Value(Of String)("sha256"),
             .Size = Data.Value(Of Long)("size"),
-            .Critical = Data.Value(Of Boolean)("critical")
+            .ReleaseNotes = If(Data.Value(Of String)("releaseNotes"), "")
         }
         If Not String.Equals(Data.Value(Of String)("repository"), Repository, StringComparison.OrdinalIgnoreCase) OrElse Result.VersionCode <= 0 OrElse
            String.IsNullOrWhiteSpace(Result.VersionName) OrElse Result.VersionName.Length > 80 OrElse
+           Result.ReleaseNotes.Length > MaxReleaseNotesLength OrElse
            Not Regex.IsMatch(If(Result.Sha256, ""), "\A[0-9a-fA-F]{64}\z") OrElse
            Result.Size <= 0 OrElse Result.Size > MaxPackageSize Then
             Throw New InvalidDataException("更新清单内容无效。")
@@ -209,7 +209,7 @@ Friend Module ModLauncherUpdate
         Throw New InvalidDataException("更新下载重定向次数过多。")
     End Sub
 
-    Private Sub StagePackage(Manifest As UpdateManifest, ManifestBytes As Byte())
+    Private Function StagePackage(Manifest As UpdateManifest, ManifestBytes As Byte()) As String
         Dim Stage = Path.Combine(Paths.Base, StagingPrefix & Guid.NewGuid().ToString("N"))
         Directory.CreateDirectory(Stage)
         Try
@@ -221,12 +221,12 @@ Friend Module ModLauncherUpdate
             VerifyPackage(Package, Manifest)
             File.WriteAllBytes(Path.Combine(Stage, ManifestName), ManifestBytes)
             File.Copy(PathExe, Path.Combine(Stage, HelperName))
-            Volatile.Write(PendingDirectory, Stage)
+            Return Stage
         Catch
             CleanStage(Stage)
             Throw
         End Try
-    End Sub
+    End Function
 
     Friend Sub InstallLauncherUpdateOnExit()
         Dim Stage = Interlocked.Exchange(PendingDirectory, Nothing)
@@ -253,7 +253,7 @@ Friend Module ModLauncherUpdate
         Dim Restart = False
         Dim HasValidatedTarget = False
         Dim ReplaceStarted = False
-        Dim Installed = False
+        Dim Installed As Boolean = False
         Try
             Dim ParentId As Integer
             Dim ParentStart As Long

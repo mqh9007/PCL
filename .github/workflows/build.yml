@@ -163,6 +163,7 @@ jobs:
       - name: Sign Update Manifest
         shell: pwsh
         env:
+          GH_TOKEN: ${{ github.token }}
           PCL_UPDATE_PUBLIC_KEY: ${{ vars.PCL_UPDATE_PUBLIC_KEY }}
           PCL_UPDATE_SIGNING_KEY: ${{ secrets.PCL_UPDATE_SIGNING_KEY }}
           PCL_UPDATE_CRITICAL: ${{ vars.PCL_UPDATE_CRITICAL }}
@@ -178,6 +179,28 @@ jobs:
             throw 'The product version must use <upstream version>-pm-<suffix>.'
           }
           "PCL_RELEASE_NAME=$versionName" >> $env:GITHUB_ENV
+          $generatedNotes = gh api --method POST "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f tag_name=$env:GITHUB_REF_NAME --jq '.body'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $releaseNotes = ($generatedNotes -join "`n").Trim()
+          $dialogNotes = ($releaseNotes -replace '(?m)^#{1,6}\s+', '' -replace '(?m)^\*\*Full Changelog\*\*:.*$', '').Trim()
+          if (-not $dialogNotes) {
+            $publishedTags = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $previousTag = $publishedTags | Where-Object { $_ -cmatch '^pcl-v([1-9][0-9]*)$' -and [long]$Matches[1] -lt $releaseCode } |
+              Sort-Object { [long]$_.Substring('pcl-v'.Length) } -Descending | Select-Object -First 1
+            if ($previousTag) {
+              $subjects = gh api --paginate "repos/$env:GITHUB_REPOSITORY/compare/$previousTag...$env:GITHUB_REF_NAME" --jq '.commits[].commit.message | split("\n")[0]'
+            } else {
+              $subjects = gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_REF_NAME" --jq '.commit.message | split("\n")[0]'
+            }
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $dialogNotes = ($subjects | ForEach-Object { "- $_" }) -join "`n"
+            $releaseNotes = "$dialogNotes`n`n$releaseNotes".Trim()
+          }
+          Set-Content -LiteralPath 'release/release-notes.md' -Value $releaseNotes -Encoding utf8NoBOM
+          if ($dialogNotes.Length -gt 1800) {
+            $dialogNotes = ($dialogNotes.Substring(0, 1798) -replace '[\uD800-\uDBFF]$', '').TrimEnd() + '…'
+          }
           $data = [ordered]@{
             repository = $env:GITHUB_REPOSITORY
             versionCode = $releaseCode
@@ -185,6 +208,7 @@ jobs:
             sha256 = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash
             size = $exe.Length
             critical = ($env:PCL_UPDATE_CRITICAL -eq 'true')
+            releaseNotes = $dialogNotes
           }
           $payload = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $data -Compress))
           $signer = [Security.Cryptography.RSA]::Create()
@@ -202,7 +226,9 @@ jobs:
             payload = [Convert]::ToBase64String($payload)
             signature = [Convert]::ToBase64String($signature)
           }
-          ConvertTo-Json -InputObject $manifest -Compress | Set-Content -LiteralPath 'release\update.json' -Encoding utf8NoBOM
+          $manifestJson = ConvertTo-Json -InputObject $manifest -Compress
+          if ([Text.Encoding]::UTF8.GetByteCount($manifestJson) -gt 16KB) { throw 'The update manifest exceeds the launcher size limit.' }
+          Set-Content -LiteralPath 'release\update.json' -Value $manifestJson -Encoding utf8NoBOM -NoNewline
 
       - name: Publish GitHub Release
         shell: pwsh
@@ -233,9 +259,9 @@ jobs:
           } elseif ($existing) {
             gh release upload $tag $downloadAsset --clobber --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            gh release edit $tag --draft=false --prerelease=false --latest --title "$env:PCL_RELEASE_NAME" --repo $env:GITHUB_REPOSITORY
+            gh release edit $tag --draft=false --prerelease=false --latest --title "$env:PCL_RELEASE_NAME" --notes-file release/release-notes.md --repo $env:GITHUB_REPOSITORY
           } else {
-            gh release create $tag $downloadAsset --verify-tag --latest --title "$env:PCL_RELEASE_NAME" --generate-notes --repo $env:GITHUB_REPOSITORY
+            gh release create $tag $downloadAsset --verify-tag --latest --title "$env:PCL_RELEASE_NAME" --notes-file release/release-notes.md --repo $env:GITHUB_REPOSITORY
           }
           exit $LASTEXITCODE
 

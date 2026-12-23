@@ -452,8 +452,10 @@ Public Class FormMain
                         Settings.Set("SystemEulaVersion", EulaVersion)
                     Case 2
                         EndProgram(False)
+                        Return
                 End Select
             End If
+            StartLauncherUpdateCheck()
             '启动加载器池
             Try
                 JavaInit() '延后到同意协议后再执行，避免在初次启动时进行进程操作
@@ -461,7 +463,6 @@ Public Class FormMain
                 DlClientListMojangLoader.Start(1) 'PCL 会同时根据这里的加载结果决定是否使用官方源进行下载
                 RunCountSub()
                 ServerLoader.Start()
-                StartLauncherUpdateCheck()
                 RunInNewThread(AddressOf TryClearTaskTemp, "TryClearTaskTemp", ThreadPriority.BelowNormal)
             Catch ex As Exception
                 Logger.Error(ex, "初始化加载池运行失败")
