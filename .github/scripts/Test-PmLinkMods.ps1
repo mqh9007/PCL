@@ -39,6 +39,14 @@ if ($compatible.Invoke($null, @($item, $game))) { throw 'Invalid file name was a
 
 $view = $launcher.GetType('PCL.PmNotesView', $true).GetMethod('Create', $flags)
 $panel = $view.Invoke($null, @('Updated', '1.0.0.0-pm-2', "## Changes`n- **New** and ``code``"))
-if ($panel.Children[2].Text -ne 'Changes' -or $panel.Children[2].FontSize -lt 19) { throw 'Heading was not rendered.' }
+$panel.Measure([Windows.Size]::new(680, 800))
+$panel.Arrange([Windows.Rect]::new(0, 0, 680, 800))
+$heading = $panel.Children[2]
+if ($heading.Text -ne 'Changes' -or $heading.FontSize -lt 19) {
+    throw "Unexpected heading. Count $($panel.Children.Count) Text [$($heading.Text)] Size $($heading.FontSize) Type $($heading.GetType().Name)"
+}
 $bullet = $panel.Children[3].Children[1]
-if ($bullet.Text -ne 'New and code' -or $bullet.FontSize -lt 17) { throw 'List or inline formatting failed.' }
+$text = [Windows.Documents.TextRange]::new($bullet.ContentStart, $bullet.ContentEnd).Text
+if ($text -ne 'New and code' -or $bullet.FontSize -lt 17 -or $bullet.Inlines.FirstInline -isnot [Windows.Documents.Bold]) {
+    throw "Unexpected bullet. Text [$text] Size $($bullet.FontSize) Type $($bullet.Inlines.FirstInline.GetType().Name)"
+}

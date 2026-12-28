@@ -52,9 +52,13 @@ Friend Module PmNotesView
     End Function
 
     Private Sub AddInlineText(Block As TextBlock, Text As String)
+        If Not InlinePattern.IsMatch(Text) Then
+            Block.Text = Text
+            Return
+        End If
         Dim Offset = 0
         For Each Token As Match In InlinePattern.Matches(Text)
-            Block.Inlines.Add(New Run(Text.Substring(Offset, Token.Index - Offset)))
+            If Token.Index > Offset Then Block.Inlines.Add(New Run(Text.Substring(Offset, Token.Index - Offset)))
             Dim Value = Token.Value
             If Value.StartsWith("`") Then
                 Block.Inlines.Add(New Run(Value.Substring(1, Value.Length - 2)) With {
@@ -72,6 +76,6 @@ Friend Module PmNotesView
             End If
             Offset = Token.Index + Token.Length
         Next
-        Block.Inlines.Add(New Run(Text.Substring(Offset)))
+        If Offset < Text.Length Then Block.Inlines.Add(New Run(Text.Substring(Offset)))
     End Sub
 End Module
