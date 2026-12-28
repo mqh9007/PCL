@@ -3,21 +3,13 @@ Imports System.Text.RegularExpressions
 Friend Module PmLinkMods
     Private Const BundledList As String = ""
     Friend ReadOnly DefaultList As String = Encoding.UTF8.GetString(Convert.FromBase64String(BundledList)).ReplaceLineEndings(",")
-    Private Watching As Boolean
     Private Active As Boolean
 
-    Friend Sub StartWatching()
-        Watching = True
-        SelectionChanged(McInstanceSelected)
-    End Sub
-
-    Friend Sub SelectionChanged(Instance As McInstance)
-        If Not Watching OrElse Instance Is Nothing Then Return
-        RunInUi(
-        Sub()
-            If ReferenceEquals(Instance, McInstanceSelected) AndAlso McLaunchLoader.State <> LoadState.Loading Then Show(Instance, False)
-        End Sub, ForceWaitUntilLoaded:=True)
-    End Sub
+    Friend Function BeforeLaunch(Instance As McInstance) As Boolean
+        If Active Then Return False
+        Show(Instance, False)
+        Return True
+    End Function
 
     Friend Sub Show(Instance As McInstance, Manual As Boolean)
         If Active OrElse Instance Is Nothing OrElse IsProgramEnding Then Return
@@ -34,8 +26,8 @@ Friend Module PmLinkMods
                 Return
             End If
             Active = True
-            Dim View As New LinkModDialog(Instance, Names)
-            MyMsgBox($"是否为 {Instance.Name} 补全缺少的联机模组？", "联机模组补全", "补全缺失", "稍后",
+            Dim View As New LinkModDialog(Instance, Names, Manual)
+            MyMsgBox($"是否为 {Instance.Name} 补全缺少的联机模组？", "联机模组补全", "下载所选", If(Manual, "关闭", "跳过并启动"),
                      Button1Action:=AddressOf View.Install, BuildBody:=AddressOf View.Build)
         Catch ex As Exception
             Logger.Warn(ex, "检查联机模组失败")
@@ -53,6 +45,9 @@ Friend Module PmLinkMods
         Private ReadOnly Description As New TextBlock With {.FontSize = 13, .Foreground = Brushes.DimGray, .TextTrimming = TextTrimming.CharacterEllipsis}
         Private ReadOnly State As New TextBlock With {.FontSize = 14, .VerticalAlignment = VerticalAlignment.Center, .Margin = New Thickness(12, 0, 0, 0)}
         Public Candidate As ResourceVersion
+        Public ReadOnly Choice As New MyCheckBox With {
+            .Visibility = Visibility.Hidden, .VerticalAlignment = VerticalAlignment.Center,
+            .Margin = New Thickness(0, 0, 10, 0)}
 
         Public Sub New(RawName As String)
             Name = RawName
@@ -60,6 +55,7 @@ Friend Module PmLinkMods
             Description.Text = "正在查询社区资源…"
             Icon.Source = PathImage & "Icons/NoIcon.png"
             DockPanel.SetDock(State, Dock.Right)
+            Panel.Children.Add(Choice)
             Panel.Children.Add(Icon)
             Panel.Children.Add(State)
             Dim Info As New StackPanel With {.VerticalAlignment = VerticalAlignment.Center}
@@ -86,18 +82,24 @@ Friend Module PmLinkMods
 
     Private Class LinkModDialog
         Private ReadOnly Instance As McInstance
+        Private ReadOnly Manual As Boolean
         Private ReadOnly Folder As String
         Private ReadOnly Version As McVersion
         Private ReadOnly Rows As List(Of ModRow)
         Private ReadOnly Summary As New TextBlock With {.FontSize = 16, .TextWrapping = TextWrapping.Wrap, .Margin = New Thickness(0, 4, 0, 10)}
         Private Dialog As MyMsgText
         Private Closed As Boolean
+        Private Installing As Boolean
 
-        Public Sub New(Target As McInstance, Names As List(Of String))
+        Public Sub New(Target As McInstance, Names As List(Of String), IsManual As Boolean)
             Instance = Target
+            Manual = IsManual
             Folder = Path.Combine(Target.PathIndie, "mods")
             Version = Target.Version
             Rows = Names.Select(Function(s) New ModRow(s)).ToList()
+            For Each Row In Rows
+                AddHandler Row.Choice.Change, Sub(sender, user) RefreshSelection()
+            Next
         End Sub
 
         Public Function Build(Window As MyMsgText) As UIElement
@@ -136,15 +138,26 @@ Friend Module PmLinkMods
                 Next
                 RunInUiWait(
                 Sub()
-                    Dim Count = Rows.Where(Function(Item) Item.Candidate IsNot Nothing).Count()
-                    Summary.Text = If(Count > 0, $"有 {Count} 个模组可补全，是否下载到当前版本？", "检查完成，没有可直接补全的模组。")
-                    Dialog.Btn1.IsEnabled = Count > 0
-                    If Count = 0 Then Dialog.Btn2.Text = "关闭"
+                    If Volatile.Read(Closed) Then Return
+                    For Each Row In Rows.Where(Function(Item) Item.Candidate IsNot Nothing)
+                        Row.Choice.Visibility = Visibility.Visible
+                        Row.Choice.ToolTip = "选择要下载的模组"
+                    Next
+                    RefreshSelection()
                 End Sub)
             Catch ex As Exception
                 Logger.Warn(ex, "读取本地联机模组失败")
                 RunInUi(Sub() Summary.Text = "读取本地模组失败，请检查 Mod 文件夹后重试。")
             End Try
+        End Sub
+
+        Private Sub RefreshSelection()
+            If Installing Then Return
+            Dim Available = Rows.Where(Function(Row) Row.Candidate IsNot Nothing).Count()
+            Dim Selected = Rows.Where(Function(Row) Row.Candidate IsNot Nothing AndAlso Row.Choice.Checked).Count()
+            Summary.Text = If(Available = 0, "检查完成，没有可直接补全的模组。",
+                              $"可补全 {Available} 个模组，已选择 {Selected} 个。")
+            Dialog.Btn1.IsEnabled = Selected > 0
         End Sub
 
         Private Sub CheckRow(Row As ModRow, Local As List(Of LocalResourceFile))
@@ -188,6 +201,12 @@ Friend Module PmLinkMods
                 Hint("请先关闭正在运行的游戏并等待版本修改完成。", HintType.Red)
                 Return
             End If
+            Dim Selected = Rows.Where(Function(Row) Row.Candidate IsNot Nothing AndAlso Row.Choice.Checked).ToList()
+            If Selected.Count = 0 Then Return
+            Installing = True
+            For Each Row In Rows
+                Row.Choice.IsEnabled = False
+            Next
             Dialog.Btn1.IsEnabled = False
             Dialog.Btn2.IsEnabled = False
             Summary.Text = "正在下载并校验模组…"
@@ -195,7 +214,7 @@ Friend Module PmLinkMods
             Sub()
                 Dim Completed = 0
                 Dim Failed = 0
-                For Each Row In Rows.Where(Function(Item) Item.Candidate IsNot Nothing)
+                For Each Row In Selected
                     Try
                         RunInUiWait(Sub() Row.Status("下载中", Brushes.DarkCyan))
                         InstallFile(Row.Candidate, Folder, Version)
@@ -211,7 +230,7 @@ Friend Module PmLinkMods
                 Sub()
                     Summary.Text = $"已补全 {Completed} 个模组" & If(Failed > 0, $"，{Failed} 个失败。", "。")
                     Dialog.Btn1.Visibility = Visibility.Collapsed
-                    Dialog.Btn2.Text = "完成"
+                    Dialog.Btn2.Text = If(Manual, "完成", "继续启动")
                     Dialog.Btn2.IsEnabled = True
                     If Completed > 0 AndAlso FrmInstanceMod IsNot Nothing AndAlso FrmInstanceMod.IsLoaded AndAlso
                         PageInstanceLeft.Instance Is Instance Then FrmInstanceMod.ReloadModList(True)

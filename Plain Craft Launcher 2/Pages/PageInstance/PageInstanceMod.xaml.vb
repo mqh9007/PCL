@@ -1,7 +1,7 @@
 Public Class PageInstanceMod
     Implements IRefreshable
 
-    Private Sub CompleteLinkMods(sender As Object, e As EventArgs)
+    Private Sub CompleteLinkMods(sender As Object, e As MouseButtonEventArgs)
         PmLinkMods.Show(PageInstanceLeft.Instance, True)
     End Sub
 

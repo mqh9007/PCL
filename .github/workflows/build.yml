@@ -178,6 +178,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with:
           name: Release ${{ github.ref_name }}
@@ -187,7 +188,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           zip -j "release/PCL-PM-$GITHUB_REF_NAME.zip" 'release/Plain Craft Launcher 2.exe'
+          notes=(--generate-notes)
+          notes_file=".github/release-notes/$GITHUB_REF_NAME.md"
+          if [[ -f "$notes_file" ]]; then
+            notes=(--notes-file "$notes_file")
+          fi
           gh release create "$GITHUB_REF_NAME" \
             'release/Plain Craft Launcher 2.exe#Plain Craft Launcher 2.exe' \
             "release/PCL-PM-$GITHUB_REF_NAME.zip" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes --latest
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" "${notes[@]}" --latest

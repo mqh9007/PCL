@@ -24,7 +24,7 @@ Friend Module ModPmUpdateInstall
                 Dim Package = Path.Combine(Incoming, ReleaseAsset)
                 Dim Helper = Path.Combine(Stage, ReleaseAsset)
                 Dim Task As New LoaderCombo(Of String)("下载 PCL 更新",
-                    {New LoaderDownload("下载新版启动器", {New NetFile({Release.DownloadUrl}, Package,
+                    {New LoaderDownload("下载新版启动器", {New NetFile({"https://gh-proxy.com/" & Release.DownloadUrl, Release.DownloadUrl}, Package,
                                                               New FileChecker With {.ActualSize = Release.Size, .Hash = Release.Digest})})})
                 Hint("正在下载 PCL 更新")
                 RunInUiWait(

@@ -5,6 +5,15 @@ foreach ($dependency in 'MeloongCore', 'MeloongCore.Wpf', 'Newtonsoft.Json', 'PC
 }
 $launcher = [Reflection.Assembly]::LoadFrom((Resolve-Path 'Plain Craft Launcher 2/obj/Release/Plain Craft Launcher 2.exe').Path)
 $flags = [Reflection.BindingFlags]'Static,Public,NonPublic'
+$page = $launcher.GetType('PCL.PageInstanceMod', $true)
+$click = $launcher.GetType('PCL.MyButton', $true).GetEvent('Click').EventHandlerType.GetMethod('Invoke')
+$handler = $page.GetMethod('CompleteLinkMods', [Reflection.BindingFlags]'Instance,NonPublic')
+$expectedSignature = ($click.GetParameters().ParameterType.FullName -join ',')
+$actualSignature = ($handler.GetParameters().ParameterType.FullName -join ',')
+if ($handler.ReturnType -ne $click.ReturnType -or $actualSignature -cne $expectedSignature) {
+    throw 'The link mod button handler does not match the MyButton.Click delegate.'
+}
+
 $mods = $launcher.GetType('PCL.PmLinkMods', $true)
 $names = $mods.GetMethod('NameKey', $flags)
 foreach ($name in 'Ping Wheel', 'ping-wheel', 'PingWheel [Fabric]') {
