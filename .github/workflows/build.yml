@@ -6,12 +6,14 @@ on:
     paths:
       - 'Plain Craft Launcher 2/**'
       - '.github/workflows/**'
-      - '.github/scripts/Test-PmUpdate.ps1'
+      - '.github/scripts/**'
+      - 'PCLCS/**'
   pull_request:
     paths:
       - 'Plain Craft Launcher 2/**'
       - '.github/workflows/**'
-      - '.github/scripts/Test-PmUpdate.ps1'
+      - '.github/scripts/**'
+      - 'PCLCS/**'
   workflow_dispatch:
 
 jobs:
@@ -73,6 +75,7 @@ jobs:
       env:
         PM_CLIENT_ID: ${{ secrets.CLIENT_ID }}
         PM_CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+        PM_DEFAULT_SERVERS: ${{ vars.PCL_DEFAULT_SERVERS }}
       run: |
         $secretFile = 'Plain Craft Launcher 2/Modules/ModSecret.vb'
         $code = Get-Content -Raw -LiteralPath $secretFile -Encoding UTF8
@@ -87,6 +90,14 @@ jobs:
           $code = $code.Replace($original, $replacement)
         }
         Set-Content -LiteralPath $secretFile -Value $code -Encoding utf8NoBOM -NoNewline
+
+        $multiplayerFile = 'Plain Craft Launcher 2/Modules/ModPmMultiplayer.vb'
+        $code = Get-Content -Raw -LiteralPath $multiplayerFile -Encoding UTF8
+        $marker = 'Private Const BundledServerList As String = ""'
+        if (!$code.Contains($marker)) { throw 'Missing multiplayer default marker.' }
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$env:PM_DEFAULT_SERVERS))
+        $code = $code.Replace($marker, ('Private Const BundledServerList As String = "{0}"' -f $encoded))
+        Set-Content -LiteralPath $multiplayerFile -Value $code -Encoding utf8NoBOM -NoNewline
 
         $baseFile = 'Plain Craft Launcher 2/Modules/Base/ModBase.vb'
         $code = Get-Content -Raw -LiteralPath $baseFile -Encoding UTF8
@@ -113,6 +124,13 @@ jobs:
         if ($metadata.ProductVersion -cne $env:PM_VERSION) {
           throw "Launcher product version '$($metadata.ProductVersion)' differs from '$env:PM_VERSION'."
         }
+
+    - name: Test multiplayer server list
+      if: matrix.configuration == 'Release'
+      env:
+        PM_DEFAULT_SERVERS: ${{ vars.PCL_DEFAULT_SERVERS }}
+      shell: powershell
+      run: ./.github/scripts/Test-PmServerList.ps1
 
     - name: Test update installation and rollback
       if: matrix.configuration == 'Release'

@@ -107,6 +107,23 @@
                     </Grid>
                 </StackPanel>
             </local:MyCard>
+            <local:MyCard Margin="0,0,0,15" Title="多人游戏">
+                <StackPanel Margin="25,40,25,15">
+                    <local:MyCheckBox x:Name="CheckPmMultiplayer" local:SettingService.Key="LaunchPmMultiplayerEnabled"
+                                      Text="启动游戏时添加服务器" Height="28" />
+                    <local:MyTextBox x:Name="TextPmServers" local:SettingService.Key="LaunchPmMultiplayerServers"
+                                     IsEnabled="{Binding Checked, ElementName=CheckPmMultiplayer}"
+                                     Height="72" AcceptsReturn="True" TextWrapping="Wrap" Margin="0,5,0,0"
+                                     VerticalContentAlignment="Top" Padding="0,5" VerticalScrollBarVisibility="Auto"
+                                     HintText="名称:地址,名称:地址"
+                                     ToolTip="可用逗号或换行分隔。地址支持端口与 IPv6。修改此处不会移除游戏内已有的服务器。">
+                        <local:MyTextBox.ValidateRules>
+                            <local:ValidatePmServerList />
+                        </local:MyTextBox.ValidateRules>
+                    </local:MyTextBox>
+                    <local:MyTextButton x:Name="BtnPmServersReset" Text="恢复默认列表" HorizontalAlignment="Right" Margin="0,8,0,0" />
+                </StackPanel>
+            </local:MyCard>
             <local:MyCard Margin="0,0,0,15" Title="内存分配">
                 <StackPanel Margin="25,40,25,15">
                     <Grid Margin="0,0,0,3">

@@ -48,6 +48,11 @@ Public Class PageSetupLaunch
         Refresh()
     End Sub
 
+    Private Sub BtnPmServersReset_Click(sender As Object, e As EventArgs) Handles BtnPmServersReset.Click
+        Settings.Reset("LaunchPmMultiplayerServers")
+        TextPmServers.Text = Settings.Get(Of String)("LaunchPmMultiplayerServers")
+    End Sub
+
 #Region "离线皮肤"
 
     Private Sub BtnSkinChange_Click(sender As Object, e As EventArgs) Handles BtnSkinChange.Click

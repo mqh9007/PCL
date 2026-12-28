@@ -259,6 +259,7 @@
     <Compile Include="Modules\ModSecret.vb" />
     <Compile Include="Modules\ModPmUpdate.vb" />
     <Compile Include="Modules\ModPmUpdateInstall.vb" />
+    <Compile Include="Modules\ModPmMultiplayer.vb" />
     <Compile Include="Pages\PageDownload\Resource\PageResource.xaml.vb">
       <DependentUpon>PageResource.xaml</DependentUpon>
     </Compile>
@@ -937,6 +938,12 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\third-party\fNbt-LICENSE.txt">
+      <LogicalName>ThirdParty.fNbt-LICENSE.txt</LogicalName>
+    </EmbeddedResource>
+    <None Include="..\PCLCS\bin\fNbt.dll">
+      <Link>Resources\fNbt.dll</Link>
+    </None>
     <None Include="..\PCLCS\bin\PCLCS.dll">
       <LogicalName>PCLCS.dll</LogicalName>
       <Link>Resources\PCLCS.dll</Link>

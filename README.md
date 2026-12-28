@@ -19,6 +19,14 @@
 
 将与程序版本完全一致的标签推送到 fork 后，GitHub Actions 会构建 Debug 和 Release，并将 Release 的 `Plain Craft Launcher 2.exe` 发布到 GitHub Releases，同时提供首次安装用的 ZIP，解压后的程序仍为 `Plain Craft Launcher 2.exe`。GitHub 资产 URL 中的文件名可能以点替换空格，启动器更新时使用原来的文件名。普通分支推送仅构建并上传 Actions 产物。
 
+### 多人游戏默认列表
+
+在 fork 的 **Settings → Secrets and variables → Actions → Variables** 中添加仓库变量 `PCL_DEFAULT_SERVERS`。格式为 `服务器名:地址,服务器名:地址`，也可用换行分隔，地址支持端口和 IPv6。变量会在构建时写入启动器，修改后需重新构建并发布。
+
+在启动器的 **设置 → 启动 → 多人游戏** 可修改列表、切换开关或恢复构建时的默认值。启动游戏时只补入当前实例尚未收藏的地址，已保存的条目及其设置会保留。未配置变量时默认列表为空。
+
+服务器列表读写使用 [fNbt](third-party/fNbt-LICENSE.txt)。
+
 ### 相关资源
 - [PCL 下载](https://meloong.com/pcl)：下载可免费使用的正式版 PCL！
 - [PCL 功能投票](https://github.com/Meloong-Git/PCL/discussions/2)：来参加投票吧，开发者会优先处理票数较高的项目！

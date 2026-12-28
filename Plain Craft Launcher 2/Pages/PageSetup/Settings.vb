@@ -81,6 +81,8 @@ Public Class Settings
         New Setting("LoginAuthPass", "", Source:=Sources.Registry, Encrypted:=True),
         New Setting("LoginType", McLoginType.Legacy, Source:=Sources.Registry),
         New Setting("LoginPageType", 0),
+        New Setting("LaunchPmMultiplayerEnabled", True),
+        New Setting("LaunchPmMultiplayerServers", GetDefaultPmServers()),
         New Setting("LaunchSkinID", "", Source:=Sources.Registry, OnChanged:=Sub() PageLaunchLeft.SkinLegacy.Start()),
         New Setting("LaunchSkinType", 0, Source:=Sources.Registry, OnChanged:=AddressOf PageSetupLaunch.UpdateSkinType),
         New Setting("LaunchSkinSlim", False, Source:=Sources.Registry),

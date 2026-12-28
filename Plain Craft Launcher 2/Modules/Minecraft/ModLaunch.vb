@@ -127,6 +127,9 @@ Public Module ModLaunch
                 New LoaderTask(Of Integer, Integer)("解压文件", AddressOf McLaunchNatives) With {.ProgressWeight = 2},
                 New LoaderTask(Of Integer, Integer)("预启动处理", AddressOf McLaunchPrerun) With {.ProgressWeight = 1},
                 New LoaderTask(Of Integer, Integer)("执行自定义命令", AddressOf McLaunchCustom) With {.ProgressWeight = 1},
+                If(Not IsSavingBatch AndAlso Settings.Get(Of Boolean)("LaunchPmMultiplayerEnabled"),
+                   New LoaderTask(Of Integer, Integer)("写入多人游戏服务器列表", AddressOf McLaunchAddPmServers) With {.ProgressWeight = 1},
+                   Nothing),
                 New LoaderTask(Of Integer, Process)("启动进程", AddressOf McLaunchRun) With {.ProgressWeight = 2},
                 New LoaderTask(Of Process, Integer)("等待游戏窗口出现", AddressOf McLaunchWait) With {.ProgressWeight = 1},
                 New LoaderTask(Of Integer, Integer)("结束处理", AddressOf McLaunchEnd) With {.ProgressWeight = 1}
