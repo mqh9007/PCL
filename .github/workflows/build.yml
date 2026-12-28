@@ -1,6 +1,8 @@
 name: Build
 on:
   push:
+    tags:
+      - '*-pm-*'
     paths:
       - 'Plain Craft Launcher 2/**'
       - '.github/workflows/**'
@@ -26,11 +28,26 @@ jobs:
         fetch-depth: 1
         submodules: true
 
-    - name: Set Describe
-      shell: bash
+    - name: Resolve PM version
       run: |
-          describe=`git describe --tags --always`
-          echo "describe=$describe" >> $GITHUB_ENV
+        function Read-VbConstant([string] $Path, [string] $Name, [string] $ValuePattern) {
+          $pattern = '(?m)^\s*(?:Public|Private) Const ' + $Name + ' As \w+ = ' + $ValuePattern
+          $match = [regex]::Match((Get-Content -Raw -LiteralPath $Path), $pattern)
+          if (!$match.Success) { throw "Missing version constant: $Name" }
+          return $match.Groups[1].Value
+        }
+
+        $updateModule = 'Plain Craft Launcher 2/Modules/ModPmUpdate.vb'
+        $versionPattern = '"([0-9]+(?:\.[0-9]+){3})"'
+        $upstream = Read-VbConstant 'Plain Craft Launcher 2/Modules/Base/ModBase.vb' 'VersionBaseName' $versionPattern
+        $revisionUpstream = Read-VbConstant $updateModule 'RevisionUpstreamVersion' $versionPattern
+        $revision = [int](Read-VbConstant $updateModule 'PmRevision' '([1-9][0-9]*)\b')
+        if ($upstream -ne $revisionUpstream) { $revision = 1 }
+        $version = "$upstream-pm-$revision"
+        if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne $version) {
+          throw "Expected release tag '$version', got '$env:GITHUB_REF_NAME'."
+        }
+        "PM_VERSION=$version" >> $env:GITHUB_ENV
 
     - name: Setup MSBuild.exe
       uses: microsoft/setup-msbuild@v3
@@ -50,12 +67,35 @@ jobs:
         Set-Location ${{ GITHUB.WORKSPACE }}
 
 
-    - name: Replace
+    - name: Configure launcher build
+      env:
+        PM_CLIENT_ID: ${{ secrets.CLIENT_ID }}
+        PM_CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
       run: |
-        (gc "Plain Craft Launcher 2\Modules\ModSecret.vb") -replace 'Public OAuthClientId As String = If(Environment.GetEnvironmentVariable("PCL_MS_CLIENT_ID"), "")', 'Public OAuthClientId As String = If(Environment.GetEnvironmentVariable("PCL_MS_CLIENT_ID"), "${{ secrets.CLIENT_ID }}")' | Out-File "Plain Craft Launcher 2\Modules\ModSecret.vb"
-        (gc "Plain Craft Launcher 2\Modules\ModSecret.vb") -replace 'Public CurseForgeAPIKey As String = If(Environment.GetEnvironmentVariable("PCL_CURSEFORGE_API_KEY"), "")', 'Public CurseForgeAPIKey As String = If(Environment.GetEnvironmentVariable("PCL_CURSEFORGE_API_KEY"), "${{ secrets.CURSEFORGE_API_KEY }}")' | Out-File "Plain Craft Launcher 2\Modules\ModSecret.vb"
-        (gc "Plain Craft Launcher 2\Modules\Base\ModBase.vb") -replace 'Public Const CommitHash As String = ""', 'Public Const CommitHash As String = "${{ github.sha }}"' | Out-File "Plain Craft Launcher 2\Modules\Base\ModBase.vb"
-        
+        $secretFile = 'Plain Craft Launcher 2/Modules/ModSecret.vb'
+        $code = Get-Content -Raw -LiteralPath $secretFile -Encoding UTF8
+        foreach ($config in @(
+          @{ Name = 'PCL_MS_CLIENT_ID'; Value = $env:PM_CLIENT_ID },
+          @{ Name = 'PCL_CURSEFORGE_API_KEY'; Value = $env:PM_CURSEFORGE_API_KEY }
+        )) {
+          $escaped = ([string]$config.Value).Replace('"', '""')
+          $original = ('Environment.GetEnvironmentVariable("{0}"), ""' -f $config.Name)
+          if (!$code.Contains($original)) { throw "Missing launcher configuration: $($config.Name)" }
+          $replacement = ('Environment.GetEnvironmentVariable("{0}"), "{1}"' -f $config.Name, $escaped)
+          $code = $code.Replace($original, $replacement)
+        }
+        Set-Content -LiteralPath $secretFile -Value $code -Encoding utf8NoBOM -NoNewline
+
+        $baseFile = 'Plain Craft Launcher 2/Modules/Base/ModBase.vb'
+        $code = Get-Content -Raw -LiteralPath $baseFile -Encoding UTF8
+        $code = $code.Replace('Public Const CommitHash As String = ""', ('Public Const CommitHash As String = "{0}"' -f $env:GITHUB_SHA))
+        Set-Content -LiteralPath $baseFile -Value $code -Encoding utf8NoBOM -NoNewline
+
+        $infoFile = 'Plain Craft Launcher 2/My Project/AssemblyInfo.vb'
+        $info = Get-Content -Raw -LiteralPath $infoFile -Encoding UTF8
+        $info = $info.TrimEnd() + [Environment]::NewLine + ('<Assembly: AssemblyInformationalVersion("{0}")>' -f $env:PM_VERSION)
+        Set-Content -LiteralPath $infoFile -Value $info -Encoding utf8NoBOM
+
     - name: Restore NuGet Packages
       run: dotnet restore PCLCS\PCLCS.csproj
 
@@ -65,5 +105,26 @@ jobs:
     - name: Upload a Build Artifact
       uses: actions/upload-artifact@v7
       with:
-        name: ${{ matrix.configuration }} ${{ env.describe }}
+        name: ${{ matrix.configuration }} ${{ env.PM_VERSION }}
         path: Plain Craft Launcher 2\obj\${{ matrix.configuration }}\Plain Craft Launcher 2.exe
+
+
+  publish:
+    name: Publish PM release
+    if: github.repository == 'mqh9007/PCL' && github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Release ${{ github.ref_name }}
+          path: release
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv 'release/Plain Craft Launcher 2.exe' release/PCL-PM.exe
+          gh release create "$GITHUB_REF_NAME" release/PCL-PM.exe \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
