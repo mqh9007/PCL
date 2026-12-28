@@ -74,6 +74,7 @@ jobs:
     - name: Configure launcher build
       env:
         PM_CLIENT_ID: ${{ secrets.CLIENT_ID }}
+        PM_LINK_MOD_LIST: ${{ vars.PCL_LINK_MOD_LIST }}
         PM_CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
         PM_DEFAULT_SERVERS: ${{ vars.PCL_DEFAULT_SERVERS }}
       run: |
@@ -99,6 +100,14 @@ jobs:
         $code = $code.Replace($marker, ('Private Const BundledServerList As String = "{0}"' -f $encoded))
         Set-Content -LiteralPath $multiplayerFile -Value $code -Encoding utf8NoBOM -NoNewline
 
+        $linkModsFile = 'Plain Craft Launcher 2/Modules/PmLinkMods.vb'
+        $code = Get-Content -Raw -LiteralPath $linkModsFile -Encoding UTF8
+        $marker = 'Private Const BundledList As String = ""'
+        if (!$code.Contains($marker)) { throw 'Missing link mod list marker.' }
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$env:PM_LINK_MOD_LIST))
+        $code = $code.Replace($marker, ('Private Const BundledList As String = "{0}"' -f $encoded))
+        Set-Content -LiteralPath $linkModsFile -Value $code -Encoding utf8NoBOM -NoNewline
+
         $baseFile = 'Plain Craft Launcher 2/Modules/Base/ModBase.vb'
         $code = Get-Content -Raw -LiteralPath $baseFile -Encoding UTF8
         $code = $code.Replace('Public Const CommitHash As String = ""', ('Public Const CommitHash As String = "{0}"' -f $env:GITHUB_SHA))
@@ -113,7 +122,12 @@ jobs:
       run: dotnet restore PCLCS\PCLCS.csproj
 
     - name: Build
-      run: msbuild "Plain Craft Launcher 2\Plain Craft Launcher 2.vbproj" -p:Configuration=${{ matrix.configuration }}
+      run: |
+        msbuild "Plain Craft Launcher 2\Plain Craft Launcher 2.vbproj" -p:Configuration=${{ matrix.configuration }} -fl "-flp:logfile=errors.log;errorsonly;encoding=UTF-8"
+        if ($LASTEXITCODE -ne 0) {
+          Get-Content errors.log -Encoding UTF8 | Select-Object -First 12 | ForEach-Object { Write-Output "::error::$_" }
+          exit 1
+        }
 
     - name: Verify launcher version metadata
       env:

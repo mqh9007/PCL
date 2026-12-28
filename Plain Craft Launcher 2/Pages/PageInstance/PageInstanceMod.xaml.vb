@@ -1,6 +1,10 @@
 Public Class PageInstanceMod
     Implements IRefreshable
 
+    Private Sub CompleteLinkMods(sender As Object, e As EventArgs)
+        PmLinkMods.Show(PageInstanceLeft.Instance, True)
+    End Sub
+
 #Region "初始化"
 
     Private IsLoad As Boolean = False

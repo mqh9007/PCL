@@ -35,6 +35,8 @@ Public Class Settings
         New Setting("SystemDebugSkipCopy", False, Source:=Sources.Registry),
         New Setting("SystemSystemCache", "", Source:=Sources.Registry),
         New Setting("SystemPmUpdateNotify", True),
+        New Setting("PmLinkModList", PmLinkMods.DefaultList),
+        New Setting("VersionPmLinkModsAsked", False, Source:=Sources.Instance),
         New Setting("SystemSystemActivity", 0),
         New Setting("SystemSystemTelemetry", True, Source:=Sources.Registry),
         New Setting("CacheDrops", "", Source:=Sources.Registry),

@@ -1,5 +1,10 @@
 Public Class PageSetupSystem
 
+    Private Sub ResetLinkMods(sender As Object, e As EventArgs)
+        Settings.Reset("PmLinkModList")
+        TextLinkMods.Text = Settings.Get(Of String)("PmLinkModList")
+    End Sub
+
 
     Private Sub PageSetupSystem_Loaded(sender As Object, e As RoutedEventArgs) Handles Me.Loaded
 

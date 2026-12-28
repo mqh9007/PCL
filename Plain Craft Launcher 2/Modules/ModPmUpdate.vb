@@ -5,7 +5,7 @@ Friend Module ModPmUpdate
 
     '修订号只属于指定的上游版本。上游版本变化后从 1 开始。
     Private Const RevisionUpstreamVersion As String = "2.99.2.0"
-    Private Const PmRevision As Integer = 3
+    Private Const PmRevision As Integer = 4
     Private Const Repository As String = "mqh9007/PCL"
     Friend Const ReleaseAsset As String = "Plain Craft Launcher 2.exe"
     'GitHub 将上传资产名称中的空格规范化为点。
@@ -51,7 +51,8 @@ Friend Module ModPmUpdate
                     Return
                 End If
                 If MyMsgBox($"发现新版本 {Latest.Tag}，当前版本为 {PmVersionName}。{vbCrLf}更新完成后，PCL 将自动重启。{vbCrLf}{vbCrLf}{FormatPmNotes(Latest.Notes)}",
-                            "PCL 更新", "立即更新", "暂不更新") = 1 Then
+                            "PCL 更新", "立即更新", "暂不更新",
+                            BuildBody:=Function(Dialog) PmNotesView.Create($"当前版本 {PmVersionName}，更新后将自动重启。", Latest.Tag, Latest.Notes)) = 1 Then
                     DownloadAndRestartPm(Latest)
                 End If
             Catch ex As Exception

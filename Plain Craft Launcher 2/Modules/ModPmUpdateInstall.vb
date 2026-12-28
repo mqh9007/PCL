@@ -166,7 +166,8 @@ Friend Module ModPmUpdateInstall
                 Dim Receipt = JObject.Parse(File.ReadAllText(Path.Combine(Stage, ReceiptFile)))
                 If Receipt.Value(Of String)("version") <> PmVersionName Then Return
                 File.WriteAllText(Path.Combine(Stage, ReadyFile), "")
-                MyMsgBox($"PCL 已更新至 {PmVersionName}。{vbCrLf}{vbCrLf}{FormatPmNotes(Receipt.Value(Of String)("notes"))}", "PCL 已更新", "确定")
+                MyMsgBox($"PCL 已更新至 {PmVersionName}。{vbCrLf}{vbCrLf}{FormatPmNotes(Receipt.Value(Of String)("notes"))}", "PCL 已更新", "确定",
+                         BuildBody:=Function(Dialog) PmNotesView.Create("已成功安装以下版本。", PmVersionName, Receipt.Value(Of String)("notes")))
             End If
             RunInNewThread(
             Sub()

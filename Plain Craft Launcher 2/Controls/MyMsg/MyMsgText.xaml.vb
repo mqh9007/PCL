@@ -23,6 +23,14 @@ Public Class MyMsgText
             Btn2.Visibility = If(Converter.Button2 = "", Visibility.Collapsed, Visibility.Visible)
             Btn3.Visibility = If(Converter.Button3 = "", Visibility.Collapsed, Visibility.Visible)
             ShapeLine.StrokeThickness = GetWPFSize(1)
+            Dim BuildBody = TryCast(Converter.Content, Func(Of MyMsgText, UIElement))
+            If BuildBody IsNot Nothing Then
+                Try
+                    PanCaption.Content = BuildBody(Me)
+                Catch ex As Exception
+                    Logger.Warn(ex, "加载弹窗内容失败")
+                End Try
+            End If
 
         Catch ex As Exception
             Logger.Error(ex, "普通弹窗初始化失败", LogBehavior.Toast)
@@ -70,7 +78,7 @@ Public Class MyMsgText
     End Sub
 
     Public Sub Btn1_Click() Handles Btn1.Click
-        If MyConverter.IsExited Then Return
+        If MyConverter.IsExited OrElse Not Btn1.IsEnabled Then Return
         If MyConverter.Button1Action IsNot Nothing Then
             MyConverter.Button1Action()
         Else
@@ -80,7 +88,7 @@ Public Class MyMsgText
         End If
     End Sub
     Public Sub Btn2_Click() Handles Btn2.Click
-        If MyConverter.IsExited Then Return
+        If MyConverter.IsExited OrElse Not Btn2.IsEnabled Then Return
         If MyConverter.Button2Action IsNot Nothing Then
             MyConverter.Button2Action()
         Else
