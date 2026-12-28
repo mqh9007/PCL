@@ -142,5 +142,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" 'release/Plain Craft Launcher 2.exe' \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+          zip -j "release/PCL-PM-$GITHUB_REF_NAME.zip" 'release/Plain Craft Launcher 2.exe'
+          gh release create "$GITHUB_REF_NAME" \
+            'release/Plain Craft Launcher 2.exe#Plain Craft Launcher 2.exe' \
+            "release/PCL-PM-$GITHUB_REF_NAME.zip" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes --latest

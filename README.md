@@ -17,7 +17,7 @@
 
 版本标签格式为 `上游版本号-pm-序号`。同一个上游版本再次发版时，在 `Modules/ModPmUpdate.vb` 增加 `PmRevision`。上游版本变化时序号自动按 1 计算。需要在新版本的基础上继续发版时，把 `RevisionUpstreamVersion` 改成当前上游版本，再将 `PmRevision` 设为该版本的下一序号。
 
-将与程序版本完全一致的标签推送到 fork 后，GitHub Actions 会构建 Debug 和 Release，并将 Release 的 `Plain Craft Launcher 2.exe` 发布到 GitHub Releases。普通分支推送仅构建并上传 Actions 产物。
+将与程序版本完全一致的标签推送到 fork 后，GitHub Actions 会构建 Debug 和 Release，并将 Release 的 `Plain Craft Launcher 2.exe` 发布到 GitHub Releases，同时提供首次安装用的 ZIP，解压后的程序仍为 `Plain Craft Launcher 2.exe`。GitHub 资产 URL 中的文件名可能以点替换空格，启动器更新时使用原来的文件名。普通分支推送仅构建并上传 Actions 产物。
 
 ### 相关资源
 - [PCL 下载](https://meloong.com/pcl)：下载可免费使用的正式版 PCL！

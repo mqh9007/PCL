@@ -5,9 +5,11 @@ Friend Module ModPmUpdate
 
     '修订号只属于指定的上游版本。上游版本变化后从 1 开始。
     Private Const RevisionUpstreamVersion As String = "2.99.2.0"
-    Private Const PmRevision As Integer = 1
+    Private Const PmRevision As Integer = 2
     Private Const Repository As String = "mqh9007/PCL"
     Friend Const ReleaseAsset As String = "Plain Craft Launcher 2.exe"
+    'GitHub 将上传资产名称中的空格规范化为点。
+    Private Const GitHubReleaseAsset As String = "Plain.Craft.Launcher.2.exe"
     Friend Const MaxPackageBytes As Long = 128L * 1024 * 1024
     Private ReadOnly TagPattern As New Regex("\A([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)-pm-([1-9][0-9]*)\z")
     Friend ReadOnly DigestPattern As New Regex("\A[0-9a-f]{64}\z", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
@@ -19,11 +21,12 @@ Friend Module ModPmUpdate
     Friend Class PmRelease
         Public Tag As String
         Public Notes As String
+        Public AssetName As String
         Public Size As Long
         Public Digest As String
         Public ReadOnly Property DownloadUrl As String
             Get
-                Return $"https://github.com/{Repository}/releases/download/{Tag}/{Uri.EscapeDataString(ReleaseAsset)}"
+                Return $"https://github.com/{Repository}/releases/download/{Tag}/{Uri.EscapeDataString(AssetName)}"
             End Get
         End Property
     End Class
@@ -97,14 +100,20 @@ Friend Module ModPmUpdate
                 If BestVersion IsNot Nothing AndAlso (ReleaseVersion < BestVersion OrElse
                    (ReleaseVersion.Equals(BestVersion) AndAlso Revision <= BestRevision)) Then Continue For
                 Dim Assets = TryCast(Release("assets"), JArray)
-                Dim Asset = Assets?.FirstOrDefault(Function(Item) String.Equals(Item.Value(Of String)("name"), ReleaseAsset, StringComparison.Ordinal) AndAlso
-                                                               String.Equals(Item.Value(Of String)("state"), "uploaded", StringComparison.Ordinal))
+                Dim Asset = Assets?.FirstOrDefault(
+                    Function(Item)
+                        Dim Name = Item.Value(Of String)("name")
+                        Return (String.Equals(Name, ReleaseAsset, StringComparison.Ordinal) OrElse
+                                String.Equals(Name, GitHubReleaseAsset, StringComparison.Ordinal)) AndAlso
+                               String.Equals(Item.Value(Of String)("state"), "uploaded", StringComparison.Ordinal)
+                    End Function)
                 If Asset Is Nothing Then Continue For
                 Dim Digest = Asset.Value(Of String)("digest")
                 Dim Size = Asset.Value(Of Long)("size")
                 If Digest Is Nothing OrElse Not Digest.StartsWith("sha256:", StringComparison.Ordinal) OrElse
                    Not DigestPattern.IsMatch(Digest.Substring(7)) OrElse Size <= 0 OrElse Size > MaxPackageBytes Then Continue For
-                Best = New PmRelease With {.Tag = Tag, .Notes = Release.Value(Of String)("body"), .Digest = Digest.Substring(7), .Size = Size}
+                Best = New PmRelease With {.Tag = Tag, .Notes = Release.Value(Of String)("body"),
+                                          .AssetName = Asset.Value(Of String)("name"), .Digest = Digest.Substring(7), .Size = Size}
                 BestVersion = ReleaseVersion
                 BestRevision = Revision
             Next
