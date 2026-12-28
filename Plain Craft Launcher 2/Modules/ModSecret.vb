@@ -144,6 +144,10 @@ Friend Module ModSecret
 
 #Region "更新"
 
+    Friend Sub UpdateCheckByButton()
+        CheckPmUpdate(Manual:=True)
+    End Sub
+
     Friend IsUpdateWaitingRestart As Boolean = False
     Public Sub UpdateRestart(TriggerRestartAndByEnd As Boolean)
     End Sub

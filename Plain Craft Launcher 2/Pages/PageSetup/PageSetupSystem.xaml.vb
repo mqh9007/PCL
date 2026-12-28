@@ -89,8 +89,12 @@ Public Class PageSetupSystem
         End If
     End Sub
     Private Sub BtnSystemUpdate_Click(sender As Object, e As EventArgs) Handles BtnSystemUpdate.Click
-        CheckPmUpdate(Manual:=True)
+        UpdateCheckByButton()
     End Sub
+
+    Public Shared Function IsLauncherNewest() As Boolean?
+        Return IsPmLauncherNewest()
+    End Function
 
 #Region "导出 / 导入设置"
 
