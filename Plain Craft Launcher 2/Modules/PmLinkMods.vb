@@ -157,8 +157,10 @@ Friend Module PmLinkMods
             If Volatile.Read(Closed) Then Return
             Dim Files = ResourceVersion.FromProjectId(Project.Id, Project.Platform, LoadDependencies:=False)
             Dim Hashes As New HashSet(Of String)(Files.Select(Function(f) f.Hash), StringComparer.OrdinalIgnoreCase)
+            Dim HasMd5 = Hashes.Any(Function(Hash) Hash IsNot Nothing AndAlso Hash.Length = 32)
             Dim Existing = Local.FirstOrDefault(Function(m) Hashes.Contains(m.ModrinthHash) OrElse
-                (m.Project IsNot Nothing AndAlso m.Project.IsLike(Project)))
+                (m.Project IsNot Nothing AndAlso m.Project.IsLike(Project)) OrElse
+                (HasMd5 AndAlso Hashes.Contains(CryptographyUtils.ComputeFileHash(m.File.FullName, CryptographyUtils.HashMethod.Md5))))
             If Existing IsNot Nothing Then
                 RunInUiWait(Sub() Row.Status(If(Existing.IsEnabled, "已安装", "已禁用"),
                     If(Existing.IsEnabled, Brushes.SeaGreen, Brushes.SlateGray), Existing.File.Name))
@@ -240,7 +242,11 @@ Friend Module PmLinkMods
     Private Function FindProject(Name As String, Version As McVersion) As ResourceProject
         Dim Request As New ResourceSearcher.SearchRequest(ResourceTypes.Mod, New ResourceSearcher.SearchResult, 1) With {
             .SearchText = Name, .ModLoaders = Version.ModLoaders}
-        ResourceSearcher.GetLoader(Function() Request).WaitForExit(Request)
+        Try
+            ResourceSearcher.GetLoader(Function() Request).WaitForExit(Request)
+        Catch ex As Exception When ex.Message.Contains("没有搜索结果")
+            Return Nothing
+        End Try
         Dim Key = NameKey(Name)
         Return Request.Storage.Results.FirstOrDefault(Function(p) NameKey(p.RawName) = Key OrElse NameKey(p.Slug) = Key)
     End Function
@@ -253,7 +259,8 @@ Friend Module PmLinkMods
     Private Function IsCompatible(Item As ResourceVersion, Version As McVersion) As Boolean
         Return Item.DownloadAvailable AndAlso Item.GameVersions.Contains(Version.VanillaName, StringComparer.OrdinalIgnoreCase) AndAlso
             (Item.ModLoaders And Version.ModLoaders) <> ModLoaders.None AndAlso
-            Not String.IsNullOrEmpty(Item.Hash) AndAlso Item.Size > 0 AndAlso
+            Item.DownloadUrls.Any() AndAlso Regex.IsMatch(If(Item.Hash, ""), "\A(?:[0-9a-f]{32}|[0-9a-f]{40})\z", RegexOptions.IgnoreCase) AndAlso
+            Item.Size > 0 AndAlso
             Item.FileName.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 AndAlso
             Regex.IsMatch(Item.FileName, "\.(jar|litemod)$", RegexOptions.IgnoreCase)
     End Function
@@ -269,6 +276,9 @@ Friend Module PmLinkMods
             Dim Check As New FileChecker With {.ActualSize = Item.Size, .Hash = Item.Hash}
             Dim Problem = Check.Check(Temp)
             If Problem IsNot Nothing Then Throw New InvalidDataException(Problem)
+            Using Archive = FileUtils.OpenZip(Temp)
+                If Archive.Entries.Count = 0 Then Throw New InvalidDataException("下载的模组文件为空。")
+            End Using
             If File.Exists(Target & ".disabled") OrElse File.Exists(Target & ".old") Then Throw New IOException("已存在禁用的同名文件。")
             File.Move(Temp, Target)
         Finally

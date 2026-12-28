@@ -139,6 +139,18 @@ jobs:
           throw "Launcher product version '$($metadata.ProductVersion)' differs from '$env:PM_VERSION'."
         }
 
+    - name: Test link mod matching and release note rendering
+      if: matrix.configuration == 'Release'
+      shell: powershell
+      env:
+        PM_LINK_MOD_LIST: ${{ vars.PCL_LINK_MOD_LIST }}
+      run: |
+        try { ./.github/scripts/Test-PmLinkMods.ps1 }
+        catch {
+          Write-Output "::error::Line $($_.InvocationInfo.ScriptLineNumber) - $($_.Exception.Message)"
+          exit 1
+        }
+
     - name: Test multiplayer server list
       if: matrix.configuration == 'Release'
       env:
