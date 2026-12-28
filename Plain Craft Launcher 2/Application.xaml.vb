@@ -6,6 +6,11 @@ Public Class Application
     '开始
     Private Sub Application_Startup(sender As Object, e As StartupEventArgs) Handles Me.Startup
         Try
+            If e.Args.Length > 0 AndAlso e.Args(0) = ApplyPmUpdateArgument Then
+                ApplyPmUpdate(e.Args)
+                Environment.Exit(ProcessReturnValues.TaskDone)
+                Return
+            End If
             '核心初始化
             MeloongCore.Main.Init("PCL")
             MeloongCore.Wpf.Main.Init()

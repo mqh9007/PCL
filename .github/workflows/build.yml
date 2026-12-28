@@ -6,10 +6,12 @@ on:
     paths:
       - 'Plain Craft Launcher 2/**'
       - '.github/workflows/**'
+      - '.github/scripts/Test-PmUpdate.ps1'
   pull_request:
     paths:
       - 'Plain Craft Launcher 2/**'
       - '.github/workflows/**'
+      - '.github/scripts/Test-PmUpdate.ps1'
   workflow_dispatch:
 
 jobs:
@@ -102,6 +104,21 @@ jobs:
     - name: Build
       run: msbuild "Plain Craft Launcher 2\Plain Craft Launcher 2.vbproj" -p:Configuration=${{ matrix.configuration }}
 
+    - name: Verify launcher version metadata
+      env:
+        CONFIGURATION: ${{ matrix.configuration }}
+      run: |
+        $exe = "Plain Craft Launcher 2/obj/$env:CONFIGURATION/Plain Craft Launcher 2.exe"
+        $metadata = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $exe).Path)
+        if ($metadata.ProductVersion -cne $env:PM_VERSION) {
+          throw "Launcher product version '$($metadata.ProductVersion)' differs from '$env:PM_VERSION'."
+        }
+
+    - name: Test update installation and rollback
+      if: matrix.configuration == 'Release'
+      run: |
+        ./.github/scripts/Test-PmUpdate.ps1 -Launcher 'Plain Craft Launcher 2/obj/Release/Plain Craft Launcher 2.exe' -Version $env:PM_VERSION
+
     - name: Upload a Build Artifact
       uses: actions/upload-artifact@v7
       with:
@@ -125,6 +142,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mv 'release/Plain Craft Launcher 2.exe' release/PCL-PM.exe
-          gh release create "$GITHUB_REF_NAME" release/PCL-PM.exe \
+          gh release create "$GITHUB_REF_NAME" 'release/Plain Craft Launcher 2.exe' \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
