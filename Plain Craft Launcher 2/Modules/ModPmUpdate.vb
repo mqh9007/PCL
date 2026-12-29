@@ -5,7 +5,7 @@ Friend Module ModPmUpdate
 
     '修订号只属于指定的上游版本。上游版本变化后从 1 开始。
     Private Const RevisionUpstreamVersion As String = "2.99.2.0"
-    Private Const PmRevision As Integer = 6
+    Private Const PmRevision As Integer = 7
     Private Const Repository As String = "mqh9007/PCL"
     Friend Const ReleaseAsset As String = "Plain Craft Launcher 2.exe"
     'GitHub 将上传资产名称中的空格规范化为点。

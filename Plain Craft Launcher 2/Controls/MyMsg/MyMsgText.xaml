@@ -4,6 +4,43 @@
              xmlns:my="clr-namespace:PCL"
              xmlns:behaviors="clr-namespace:PCL.Controls.Behaviors"
              RenderTransformOrigin="0,0.5" UseLayoutRounding="True" SnapsToDevicePixels="True" MinWidth="400" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="25">
+    <Grid.Resources>
+        <Style x:Key="LinkModSelectionRow" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="{DynamicResource ColorBrush1}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="RowBackground" Background="Transparent" CornerRadius="4">
+                            <DockPanel>
+                                <Border x:Name="SelectionBar" DockPanel.Dock="Left" Width="4" Margin="0,2,6,2"
+                                        Background="{DynamicResource ColorBrush3}" Visibility="Hidden" />
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="True">
+                                <Setter Property="Cursor" Value="Hand" />
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsEnabled" Value="True" />
+                                    <Condition Property="IsMouseOver" Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="RowBackground" Property="Background" Value="{DynamicResource ColorBrushBg1}" />
+                            </MultiTrigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="RowBackground" Property="Background" Value="{DynamicResource ColorBrushBg1}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="SelectionBar" Property="Visibility" Value="Visible" />
+                                <Setter Property="Foreground" Value="{DynamicResource ColorBrush3}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Grid.Resources>
     <Grid.RenderTransform>
         <TransformGroup>
             <RotateTransform x:Name="TransformRotate" Angle="-4" />

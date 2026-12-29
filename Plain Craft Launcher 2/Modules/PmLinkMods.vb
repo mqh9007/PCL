@@ -1,3 +1,4 @@
+Imports System.Windows.Controls.Primitives
 Imports System.Text.RegularExpressions
 
 Friend Module PmLinkMods
@@ -39,15 +40,12 @@ Friend Module PmLinkMods
 
     Private Class ModRow
         Public ReadOnly Name As String
-        Public ReadOnly Panel As New DockPanel With {.Margin = New Thickness(0, 9, 0, 9)}
+        Public ReadOnly Choice As New ToggleButton With {.IsEnabled = False, .Margin = New Thickness(0, 9, 0, 9)}
         Private ReadOnly Icon As New MyImage With {.Width = 40, .Height = 40, .Margin = New Thickness(0, 0, 13, 0)}
         Private ReadOnly Title As New TextBlock With {.FontSize = 16, .TextTrimming = TextTrimming.CharacterEllipsis}
         Private ReadOnly Description As New TextBlock With {.FontSize = 13, .Foreground = Brushes.DimGray, .TextTrimming = TextTrimming.CharacterEllipsis}
         Private ReadOnly State As New TextBlock With {.FontSize = 14, .VerticalAlignment = VerticalAlignment.Center, .Margin = New Thickness(12, 0, 0, 0)}
         Public Candidate As ResourceVersion
-        Public ReadOnly Choice As New MyCheckBox With {
-            .Visibility = Visibility.Hidden, .VerticalAlignment = VerticalAlignment.Center,
-            .Margin = New Thickness(0, 0, 10, 0)}
 
         Public Sub New(RawName As String)
             Name = RawName
@@ -55,13 +53,15 @@ Friend Module PmLinkMods
             Description.Text = "正在查询社区资源…"
             Icon.Source = PathImage & "Icons/NoIcon.png"
             DockPanel.SetDock(State, Dock.Right)
-            Panel.Children.Add(Choice)
+            Title.SetBinding(TextBlock.ForegroundProperty, New Binding(NameOf(ToggleButton.Foreground)) With {.Source = Choice})
+            Dim Panel As New DockPanel()
             Panel.Children.Add(Icon)
             Panel.Children.Add(State)
             Dim Info As New StackPanel With {.VerticalAlignment = VerticalAlignment.Center}
             Info.Children.Add(Title)
             Info.Children.Add(Description)
             Panel.Children.Add(Info)
+            Choice.Content = Panel
             Status("检测中", Brushes.SteelBlue)
         End Sub
 
@@ -98,7 +98,7 @@ Friend Module PmLinkMods
             Version = Target.Version
             Rows = Names.Select(Function(s) New ModRow(s)).ToList()
             For Each Row In Rows
-                AddHandler Row.Choice.Change, Sub(sender, user) RefreshSelection()
+                AddHandler Row.Choice.Click, Sub(sender, e) RefreshSelection()
             Next
         End Sub
 
@@ -110,8 +110,10 @@ Friend Module PmLinkMods
                 .FontSize = 17, .TextWrapping = TextWrapping.Wrap, .FontWeight = FontWeights.SemiBold})
             Summary.Text = "正在检查已安装的模组和可用版本…"
             Body.Children.Add(Summary)
+            Dim RowStyle = DirectCast(Window.FindResource("LinkModSelectionRow"), Style)
             For Each Row In Rows
-                Body.Children.Add(Row.Panel)
+                Row.Choice.Style = RowStyle
+                Body.Children.Add(Row.Choice)
             Next
             AddHandler Body.Unloaded, Sub() Volatile.Write(Closed, True)
             Settings.Set("VersionPmLinkModsAsked", True, Instance)
@@ -140,8 +142,7 @@ Friend Module PmLinkMods
                 Sub()
                     If Volatile.Read(Closed) Then Return
                     For Each Row In Rows.Where(Function(Item) Item.Candidate IsNot Nothing)
-                        Row.Choice.Visibility = Visibility.Visible
-                        Row.Choice.ToolTip = "选择要下载的模组"
+                        Row.Choice.IsEnabled = True
                     Next
                     RefreshSelection()
                 End Sub)
@@ -154,7 +155,7 @@ Friend Module PmLinkMods
         Private Sub RefreshSelection()
             If Installing Then Return
             Dim Available = Rows.Where(Function(Row) Row.Candidate IsNot Nothing).Count()
-            Dim Selected = Rows.Where(Function(Row) Row.Candidate IsNot Nothing AndAlso Row.Choice.Checked).Count()
+            Dim Selected = Rows.Where(Function(Row) Row.Candidate IsNot Nothing AndAlso Row.Choice.IsChecked.GetValueOrDefault()).Count()
             Summary.Text = If(Available = 0, "检查完成，没有可直接补全的模组。",
                               $"可补全 {Available} 个模组，已选择 {Selected} 个。")
             Dialog.Btn1.IsEnabled = Selected > 0
@@ -201,7 +202,7 @@ Friend Module PmLinkMods
                 Hint("请先关闭正在运行的游戏并等待版本修改完成。", HintType.Red)
                 Return
             End If
-            Dim Selected = Rows.Where(Function(Row) Row.Candidate IsNot Nothing AndAlso Row.Choice.Checked).ToList()
+            Dim Selected = Rows.Where(Function(Row) Row.Candidate IsNot Nothing AndAlso Row.Choice.IsChecked.GetValueOrDefault()).ToList()
             If Selected.Count = 0 Then Return
             Installing = True
             For Each Row In Rows
