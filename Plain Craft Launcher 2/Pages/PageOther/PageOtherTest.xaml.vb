@@ -19,20 +19,20 @@ Public Class PageOtherTest
         "下载资源时，可以在任务栏中查看进度。"
     }
 
-    Private Sub DownloadFromUrl() Handles ItemDownload.Click
+    Private Sub DownloadFromUrl() Handles BtnDownload.Click
         Dim Url = MyMsgBoxInput("下载自定义文件", "请输入 HTTP 或 HTTPS 文件直链。", HintText:="https://", Button1:="选择保存位置")
         If Url IsNot Nothing Then StartCustomDownload(Url, Nothing)
     End Sub
 
-    Private Sub ShowCaveMessage() Handles ItemCave.Click
+    Private Sub ShowCaveMessage() Handles BtnCave.Click
         Dim Message As String
         Do
             Message = GetRandomCave()
-        Loop While Message = ItemCave.Info
-        ItemCave.Info = Message
+        Loop While Message = LabCave.Text
+        LabCave.Text = Message
     End Sub
 
-    Private Sub ShowPrank() Handles ItemPrank.Click
+    Private Sub ShowPrank() Handles BtnPrank.Click
         MyMsgBox("你还是点开了。今天的好奇心任务已完成！", "千万别点")
     End Sub
 
