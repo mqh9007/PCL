@@ -19,49 +19,131 @@ Public Class PageOtherTest
         "下载资源时，可以在任务栏中查看进度。"
     }
 
-    Private Sub DownloadFromUrl() Handles BtnDownload.Click
-        Dim Url = MyMsgBoxInput("下载自定义文件", "请输入 HTTP 或 HTTPS 文件直链。", HintText:="https://", Button1:="选择保存位置")
-        If Url IsNot Nothing Then StartCustomDownload(Url, Nothing)
+    Private SuggestedName As String = ""
+    Private FormDownload As LoaderCombo(Of String)
+
+    Private Sub LoadDownloadForm() Handles Me.Loaded
+        If String.IsNullOrWhiteSpace(TextDownloadFolder.Text) Then
+            TextDownloadFolder.Text = Path.Combine(Paths.Base, "PCL", "MyDownload") & Path.DirectorySeparatorChar
+        End If
     End Sub
 
-    Private Sub ShowCaveMessage() Handles BtnCave.Click
+    Private Sub DownloadUrlChanged() Handles TextDownloadUrl.TextChanged
+        If TextDownloadName Is Nothing Then Return
+        Dim Address = ParseDownloadAddress(TextDownloadUrl.Text)
+        Dim UseSuggestion = TextDownloadName.Text = "" OrElse TextDownloadName.Text = SuggestedName
+        SuggestedName = If(Address Is Nothing, "", SuggestDownloadName(Address))
+        If UseSuggestion Then TextDownloadName.Text = SuggestedName
+        RefreshDownloadButton()
+    End Sub
+
+    Private Sub RefreshDownloadButton() Handles TextDownloadName.TextChanged, TextDownloadFolder.TextChanged
+        If BtnDownload Is Nothing Then Return
+        BtnDownload.IsEnabled = (FormDownload Is Nothing OrElse FormDownload.State <> LoadState.Loading) AndAlso
+            ParseDownloadAddress(TextDownloadUrl.Text) IsNot Nothing AndAlso
+            Not String.IsNullOrWhiteSpace(TextDownloadFolder.Text) AndAlso IsValidDownloadName(TextDownloadName.Text)
+    End Sub
+
+    Private Sub ChooseDownloadFolder() Handles BtnChooseFolder.Click
+        Dim Folder = Dialogs.SelectFolder("选择保存文件夹", False, TextDownloadFolder.Text.Trim()).FirstOrDefault()
+        If Folder IsNot Nothing Then TextDownloadFolder.Text = PathUtils.AddSlashSuffix(Folder)
+    End Sub
+
+    Private Function GetDownloadFolder() As String
+        Dim Folder = TextDownloadFolder.Text.Trim()
+        If Not Regex.IsMatch(Folder, "^(?:[a-zA-Z]:[\\/]|\\\\[^?.\\])") Then
+            Throw New ArgumentException("请输入完整的保存文件夹路径。")
+        End If
+        Return Path.GetFullPath(Folder)
+    End Function
+
+    Private Sub OpenDownloadFolder() Handles BtnOpenFolder.Click
+        Try
+            Dim Folder = Directory.CreateDirectory(GetDownloadFolder()).FullName
+            OpenExplorer(PathUtils.AddSlashSuffix(Folder))
+        Catch ex As Exception
+            Hint("无法打开保存文件夹：" & ex.Message, HintType.Red)
+        End Try
+    End Sub
+
+    Private Sub DownloadFromForm() Handles BtnDownload.Click
+        If Not BtnDownload.IsEnabled Then Return
+        Try
+            Dim Target = Path.Combine(GetDownloadFolder(), TextDownloadName.Text)
+            If File.Exists(Target) OrElse Directory.Exists(Target) Then
+                Hint("保存位置已有同名项目，请修改文件名。", HintType.Red)
+                Return
+            End If
+            FormDownload = QueueCustomDownload(ParseDownloadAddress(TextDownloadUrl.Text), Target, AddressOf RefreshDownloadButton)
+            RefreshDownloadButton()
+        Catch ex As Exception
+            Logger.Warn(ex, "启动自定义下载失败")
+            Hint("无法开始自定义下载：" & ex.Message, HintType.Red)
+        End Try
+    End Sub
+
+    Private Sub ShowCaveMessage() Handles ItemCave.Click
         Dim Message As String
         Do
             Message = GetRandomCave()
-        Loop While Message = LabCave.Text
-        LabCave.Text = Message
+        Loop While Message = ItemCave.Title
+        ItemCave.Title = Message
     End Sub
 
     Private Sub ShowPrank() Handles BtnPrank.Click
         MyMsgBox("你还是点开了。今天的好奇心任务已完成！", "千万别点")
     End Sub
 
-    Public Shared Sub StartCustomDownload(Url As String, FileName As String, Optional Folder As String = Nothing)
+    Private Shared Function ParseDownloadAddress(Value As String) As Uri
         Dim Address As Uri = Nothing
-        If Not Uri.TryCreate(If(Url, "").Trim(), UriKind.Absolute, Address) OrElse
-            (Address.Scheme <> Uri.UriSchemeHttp AndAlso Address.Scheme <> Uri.UriSchemeHttps) OrElse
-            String.IsNullOrEmpty(Address.Host) Then
+        If Uri.TryCreate(If(Value, "").Trim(), UriKind.Absolute, Address) AndAlso
+            (Address.Scheme = Uri.UriSchemeHttp OrElse Address.Scheme = Uri.UriSchemeHttps) AndAlso
+            Not String.IsNullOrEmpty(Address.Host) Then Return Address
+        Return Nothing
+    End Function
+
+    Private Shared Function IsValidDownloadName(FileName As String) As Boolean
+        Return Not String.IsNullOrEmpty(FileName) AndAlso New ValidateFileName("文件名", False).Validate(FileName) = "" AndAlso
+            Not Regex.IsMatch(FileName, "^(?:CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³]) *(?:\.|$)", RegexOptions.IgnoreCase)
+    End Function
+
+    Private Shared Function SuggestDownloadName(Address As Uri) As String
+        Dim Name = Uri.UnescapeDataString(Address.Segments.Last())
+        Return If(IsValidDownloadName(Name), Name, "下载文件")
+    End Function
+
+    Public Shared Sub StartCustomDownload(Url As String, FileName As String, Optional Folder As String = Nothing)
+        Dim Address = ParseDownloadAddress(Url)
+        If Address Is Nothing Then
             Hint("请输入有效的 HTTP 或 HTTPS 文件直链。", HintType.Red)
             Return
         End If
 
         Try
-            If String.IsNullOrWhiteSpace(FileName) Then FileName = Uri.UnescapeDataString(Address.Segments.LastOrDefault())
-            If New ValidateFileName("文件名", False).Validate(FileName) <> "" Then FileName = "下载文件"
+            If Not IsValidDownloadName(FileName) Then FileName = SuggestDownloadName(Address)
             Dim Target = Dialogs.SaveFile("选择保存位置", FileName, Folder)
-            If Target Is Nothing Then Return
-            Dim Download As New LoaderCombo(Of String)("自定义下载：" & Path.GetFileName(Target),
-                {New LoaderDownload("下载文件", {New NetFile({Address.AbsoluteUri}, Target)})}) With {
-                    .OnStateChanged = AddressOf LoaderStateChangedHintOnly}
-            Download.Start(Target)
-            LoaderTaskbarAdd(Download)
-            FrmMain.BtnExtraDownload.ShowRefresh()
-            FrmMain.BtnExtraDownload.Ribble()
+            If Target IsNot Nothing Then QueueCustomDownload(Address, Target)
         Catch ex As Exception
             Logger.Warn(ex, "启动自定义下载失败")
             Hint("无法开始自定义下载：" & ex.Message, HintType.Red)
         End Try
     End Sub
+
+    Private Shared Function QueueCustomDownload(Address As Uri, Target As String,
+                                                Optional StateChanged As Action = Nothing) As LoaderCombo(Of String)
+        Dim Download As New LoaderCombo(Of String)("自定义下载：" & Path.GetFileName(Target),
+            {New LoaderDownload("下载文件", {New NetFile({Address.AbsoluteUri}, Target)})}) With {
+                .OnStateChanged =
+                Sub(Loader)
+                    LoaderStateChangedHintOnly(Loader)
+                    If StateChanged IsNot Nothing Then RunInUi(StateChanged)
+                End Sub}
+        Download.Start(Target)
+        LoaderTaskbarAdd(Download)
+        FrmMain.BtnExtraDownload.ShowRefresh()
+        FrmMain.BtnExtraDownload.Ribble()
+        Return Download
+    End Function
 
     Public Shared Sub Jrrp()
         Dim DateKey = Date.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)

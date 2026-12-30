@@ -4,34 +4,53 @@
     xmlns:local="clr-namespace:PCL"
     PanScroll="PanBack">
     <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
-        <StackPanel Margin="25,10">
-            <local:MyCard Title="实用工具" Margin="0,15">
-                <UniformGrid Columns="3" Margin="18,40,18,16">
-                    <local:MyButton x:Name="BtnDownload" Height="35" Text="下载自定义文件" ColorType="Highlight" Margin="3,0"
-                                    ToolTip="输入文件直链，使用 PCL 下载并保存文件" />
-                    <local:MyButton Height="35" Text="内存优化" Margin="3,0" ToolTip="释放 PCL 当前可回收的物理内存"
+        <StackPanel Margin="25,7">
+            <local:MyCard Title="百宝箱" Margin="0,0,0,14">
+                <UniformGrid Columns="4" Margin="18,41,27,22">
+                    <local:MyButton Height="35" Text="今日人品" Margin="7,0,8,0"
+                                    local:CustomEventService.EventType="今日人品" />
+                    <local:MyButton Height="35" Text="内存优化" Margin="7,0,8,0" ToolTip="释放 PCL 当前可回收的物理内存"
                                     local:CustomEventService.EventType="内存优化" />
-                    <local:MyButton Height="35" Text="清理游戏垃圾" Margin="3,0"
-                                    ToolTip="清理过期的下载临时文件和当前版本的旧日志"
+                    <local:MyButton Height="35" Text="清理游戏垃圾" Margin="7,0,8,0" ToolTip="清理过期的下载临时文件和当前版本的旧日志"
                                     local:CustomEventService.EventType="清理垃圾" />
+                    <local:MyButton x:Name="BtnPrank" Height="35" Text="千万别点" Margin="7,0,8,0" ColorType="Red" />
                 </UniformGrid>
             </local:MyCard>
-            <local:MyCard Title="回声洞" Margin="0,0,0,15">
-                <Grid Margin="21,40,21,16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="110" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="LabCave" Text="点击右侧按钮听听回声。" FontSize="15" TextWrapping="Wrap"
-                               Margin="0,0,15,0" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
-                    <local:MyButton x:Name="BtnCave" Grid.Column="1" Height="35" Text="听听回声" VerticalAlignment="Center" />
-                </Grid>
+            <local:MyCard Title="回声洞" Margin="0,0,0,14">
+                <local:MyListItem x:Name="ItemCave" Margin="21,33,21,9" Height="29" Type="Clickable" IsScaleAnimationEnabled="False"
+                                  Title="反复点击这里可以查看回声洞的留言！" FontSize="13" />
             </local:MyCard>
-            <local:MyCard Margin="0,0,0,15">
-                <StackPanel Orientation="Horizontal" Margin="21,15">
-                    <local:MyButton Height="35" MinWidth="110" Text="今日人品" Margin="0,0,12,0"
-                                    local:CustomEventService.EventType="今日人品" />
-                    <local:MyButton x:Name="BtnPrank" Height="35" MinWidth="110" Text="千万别点" />
+            <local:MyCard Title="下载自定义文件" Margin="0,0,0,14">
+                <StackPanel Margin="25,38,25,21">
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"
+                               Text="使用 PCL 的多线程下载引擎下载文件。部分网站（例如百度网盘）可能禁止直链下载并返回 403。" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="77" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="40" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="37" />
+                            <RowDefinition Height="37" />
+                            <RowDefinition Height="28" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="下载地址" VerticalAlignment="Top" Margin="0,6,0,0" />
+                        <local:MyTextBox x:Name="TextDownloadUrl" Grid.Column="1" Grid.ColumnSpan="2" Height="28"
+                                         VerticalAlignment="Top" AutomationProperties.Name="下载地址" />
+                        <TextBlock Text="保存到" Grid.Row="1" VerticalAlignment="Top" Margin="0,6,0,0" />
+                        <local:MyTextBox x:Name="TextDownloadFolder" Grid.Row="1" Grid.Column="1" Height="28"
+                                         VerticalAlignment="Top" AutomationProperties.Name="保存到" />
+                        <local:MyTextButton x:Name="BtnChooseFolder" Grid.Row="1" Grid.Column="2" Text="选择"
+                                             HorizontalAlignment="Right" VerticalAlignment="Top" />
+                        <TextBlock Text="文件名" Grid.Row="2" VerticalAlignment="Center" />
+                        <local:MyTextBox x:Name="TextDownloadName" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Height="28"
+                                         AutomationProperties.Name="文件名" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,15,0,0">
+                        <local:MyButton x:Name="BtnDownload" Height="35" Width="135" Text="开始下载" IsEnabled="False" Margin="0,0,16,0" />
+                        <local:MyButton x:Name="BtnOpenFolder" Height="35" Width="135" Text="打开文件夹" />
+                    </StackPanel>
                 </StackPanel>
             </local:MyCard>
         </StackPanel>
