@@ -354,8 +354,8 @@ Public Class PageOtherTest
             For Each Root In McFolderList.Select(Function(Folder) Folder.Location).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
                 If Not SafeFolder(Root) OrElse PathUtils.IsSame(Root, Path.GetPathRoot(Root)) Then Continue For
                 If Not SafeFolder(Path.Combine(Root, "versions")) AndAlso Not Directory.Exists(Path.Combine(Root, "assets")) Then Continue For
-                For Each Name In {".mixin.out", "crash-reports", "debug", "logs"}
-                    ClearTree(Path.Combine(Root, Name))
+                For Each EntryName As String In {".mixin.out", "crash-reports", "debug", "logs"}
+                    ClearTree(Path.Combine(Root, EntryName))
                 Next
                 ClearNatives(Root)
                 Dim Versions = Path.Combine(Root, "versions")
@@ -368,8 +368,8 @@ Public Class PageOtherTest
                 If CustomCache Then
                     ClearCustomCache(PathTemp)
                 Else
-                    For Each Name In {"Cache", "Download", "Help", "TaskTemp"}
-                        ClearTree(Path.Combine(PathTemp, Name))
+                    For Each EntryName As String In {"Cache", "Download", "Help", "TaskTemp"}
+                        ClearTree(Path.Combine(PathTemp, EntryName))
                     Next
                 End If
             End If
@@ -401,8 +401,8 @@ Public Class PageOtherTest
         '用户可能把缓存位置设在共享文件夹，只操作启动器生成的已知文件。
         Dim Cache = Path.Combine(Root, "Cache")
         If SafeFolder(Cache) Then
-            For Each Name In {"LocalMod.json", "ModHash.ini", "ResourceTranslation.json"}
-                Dim Item = Path.Combine(Cache, Name)
+            For Each EntryName As String In {"LocalMod.json", "ModHash.ini", "ResourceTranslation.json"}
+                Dim Item = Path.Combine(Cache, EntryName)
                 If File.Exists(Item) AndAlso (File.GetAttributes(Item) And FileAttributes.ReparsePoint) = 0 Then File.Delete(Item)
             Next
         End If
@@ -427,8 +427,8 @@ Public Class PageOtherTest
     Private Shared Sub ClearTree(Folder As String)
         If Not SafeFolder(Folder) OrElse ProtectedFolders.Contains(Path.GetFileName(Folder)) Then Return
         If File.Exists(Path.Combine(Folder, "level.dat")) OrElse File.Exists(Path.Combine(Folder, "options.txt")) Then Return
-        For Each Child In Directory.GetDirectories(Folder)
-            ClearTree(Child)
+        For Each ChildFolder As String In Directory.GetDirectories(Folder)
+            ClearTree(ChildFolder)
         Next
         For Each Item In Directory.GetFiles(Folder)
             If (File.GetAttributes(Item) And FileAttributes.ReparsePoint) = 0 AndAlso
@@ -454,10 +454,10 @@ Public Class PageOtherTest
             If Back.RenderTransform IsNot Nothing Then Group.Children.Add(Back.RenderTransform)
             Back.RenderTransform = Group
         End If
-        For Each Effect In Effects
-            Select Case Effect
+        For Each EffectId As Integer In Effects
+            Select Case EffectId
                 Case 0, 1
-                    ThemeDontClick = Effect + 1
+                    ThemeDontClick = EffectId + 1
                     ThemeRefresh()
                 Case 2
                     Back.RenderTransformOrigin = New Point(1.25, 1.25)
