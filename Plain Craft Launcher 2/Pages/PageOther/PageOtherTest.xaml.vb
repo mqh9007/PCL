@@ -51,7 +51,7 @@ Public Class PageOtherTest
     End Sub
 
     Private Sub ChooseDownloadFolder() Handles BtnDownloadSelect.Click
-        Dim Folder = Dialogs.SelectFolder("选择目标文件夹", False, TextDownloadFolder.Text).FirstOrDefault()
+        Dim Folder = Dialogs.SelectFolder("选择目标文件夹", False, If(TextDownloadFolder.IsValidated, TextDownloadFolder.Text, Nothing)).FirstOrDefault()
         If Folder Is Nothing Then Return
         TextDownloadFolder.Text = PathUtils.AddSlashSuffix(Folder)
         If TextDownloadFolder.IsValidated Then Settings.Set("CacheDownloadFolder", TextDownloadFolder.Text)
@@ -358,11 +358,15 @@ Public Class PageOtherTest
                 Next
             Next
             If SafeFolder(PathTemp) Then
-                For Each Name In {"Cache", "Download", "Help", "TaskTemp"}
-                    ClearTree(Path.Combine(PathTemp, Name))
-                Next
+                If CustomCache Then
+                    ClearCustomCache(PathTemp)
+                Else
+                    For Each Name In {"Cache", "Download", "Help", "TaskTemp"}
+                        ClearTree(Path.Combine(PathTemp, Name))
+                    Next
+                End If
             End If
-            Dim ProgramCache = OsDrive & "ProgramData\PCL"
+            Dim ProgramCache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "PCL")
             If SafeFolder(ProgramCache) Then
                 ClearTree(Path.Combine(ProgramCache, "TaskTemp"))
                 ClearTree(Path.Combine(ProgramCache, "natives"))
@@ -385,6 +389,23 @@ Public Class PageOtherTest
     Private Shared Function SafeFolder(Folder As String) As Boolean
         Return Directory.Exists(Folder) AndAlso (File.GetAttributes(Folder) And FileAttributes.ReparsePoint) = 0
     End Function
+
+    Private Shared Sub ClearCustomCache(Root As String)
+        '用户可能把缓存位置设在共享文件夹，只操作启动器生成的已知文件。
+        Dim Cache = Path.Combine(Root, "Cache")
+        If SafeFolder(Cache) Then
+            For Each Name In {"LocalMod.json", "ModHash.ini", "ResourceTranslation.json"}
+                Dim Item = Path.Combine(Cache, Name)
+                If File.Exists(Item) AndAlso (File.GetAttributes(Item) And FileAttributes.ReparsePoint) = 0 Then File.Delete(Item)
+            Next
+        End If
+        Dim Downloads = Path.Combine(Root, "Download")
+        If Not SafeFolder(Downloads) Then Return
+        For Each Item In Directory.GetFiles(Downloads, "*.tmp")
+            If Regex.IsMatch(Path.GetFileName(Item), "^\d+_\d+_\d+\.tmp$") AndAlso
+               (File.GetAttributes(Item) And FileAttributes.ReparsePoint) = 0 Then File.Delete(Item)
+        Next
+    End Sub
 
     Private Shared Sub ClearNatives(Root As String)
         For Each Folder In Directory.GetDirectories(Root, "*-natives")
@@ -453,10 +474,11 @@ Public Class PageOtherTest
 
     Private IsCaveEnabled As Boolean = True
     Private LastMessage As String
+    Private InitialCaveText As String
 
     Private Sub CaveClick() Handles CardCave.MouseLeftButtonUp
         If Not IsCaveEnabled Then Return
-        Dim Original = LabCave.Text
+        If InitialCaveText Is Nothing Then InitialCaveText = LabCave.Text
         Dim Message = GetRandomCave()
         If Message = LastMessage Then Message = GetRandomCave()
         LastMessage = Message
@@ -467,11 +489,11 @@ Public Class PageOtherTest
             Steps.Add(AaOpacity(LabCave, Delta, 20, 5, After:=True))
         Next
         Steps.Add(AaTextAppear(LabCave, TimePerText:=False, Time:=400, After:=True))
+        Steps.Add(AaCode(Sub() IsCaveEnabled = True, After:=True))
         Steps.Add(AaCode(
             Sub()
-                LabCave.Text = Original
+                LabCave.Text = InitialCaveText
                 LabCave.Opacity = 1
-                IsCaveEnabled = True
             End Sub, Delay:=1800, After:=True))
         AniStart(Steps, "Cave")
     End Sub
