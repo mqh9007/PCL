@@ -151,6 +151,11 @@ jobs:
           exit 1
         }
 
+    - name: Test toolbox resources, daily scores and cleanup
+      if: matrix.configuration == 'Release'
+      shell: powershell
+      run: ./.github/scripts/Test-PmToolbox.ps1
+
     - name: Test multiplayer server list
       if: matrix.configuration == 'Release'
       env:

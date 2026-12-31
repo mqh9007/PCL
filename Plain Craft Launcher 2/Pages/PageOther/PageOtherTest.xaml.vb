@@ -112,6 +112,10 @@ Public Class PageOtherTest
             Hint("请输入有效的 HTTP 或 HTTPS 文件直链。", HintType.Red)
             Return False
         End If
+        If Volatile.Read(Cleaning) <> 0 Then
+            Hint("正在清理游戏垃圾，请稍后再下载。")
+            Return False
+        End If
         Dim Target As String = Nothing
         Dim Reserved As Boolean = False
         Try
@@ -194,8 +198,10 @@ Public Class PageOtherTest
         Dim Today = Date.Today
         Dim Changed = FrmMain.IsSystemTimeChanged
         Dim Title = If(Changed, "今日人品?", "今日人品")
-        If MyMsgBox("1. 分数仅供娱乐，请勿据此挑战苦力怕。" & vbCrLf & "2. 如果分数太低，明天再来试试！",
-                    Title & " - 附加使用条款", "同意并查看结果", "再见") <> 1 Then Return
+        Dim Terms = "在查看结果前，请先同意以下附加使用条款：" & vbCrLf & vbCrLf &
+            "1. 我知晓并了解 PCL 的今日人品功能完全没有出 Bug。" & vbCrLf &
+            "2. PCL 不对使用本软件所间接造成的一切财产损失（如砸电脑等）等负责。"
+        If MyMsgBox(Terms, "今日人品 - 附加使用条款", "同意并查看结果", "再见") <> 1 Then Return
         Dim Score = DailyScore(Today, If(Identify = "0000-0000-0000-0000", Environment.MachineName, Identify))
         Dim Suffix As String
         Select Case Score
@@ -224,7 +230,7 @@ Public Class PageOtherTest
                 Suffix = "？！"
         End Select
         MyMsgBox(If(Changed, "在这个时候，你的人品值会是：", "你今天的人品值是：") & Score & Suffix,
-                 $"{Title} - {Today:yyyy/M/d}", IsWarn:=Score < 20)
+                 $"{Title} - {Today:yyyy/M/d}", "我知道了", IsWarn:=Score < 20)
     End Sub
 
     Private Shared MemoryBusy As Integer
@@ -346,7 +352,8 @@ Public Class PageOtherTest
             End If
             If Not CanClear() Then Return
             For Each Root In McFolderList.Select(Function(Folder) Folder.Location).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
-                If Not SafeFolder(Root) Then Continue For
+                If Not SafeFolder(Root) OrElse PathUtils.IsSame(Root, Path.GetPathRoot(Root)) Then Continue For
+                If Not SafeFolder(Path.Combine(Root, "versions")) AndAlso Not Directory.Exists(Path.Combine(Root, "assets")) Then Continue For
                 For Each Name In {".mixin.out", "crash-reports", "debug", "logs"}
                     ClearTree(Path.Combine(Root, Name))
                 Next
@@ -413,8 +420,13 @@ Public Class PageOtherTest
         Next
     End Sub
 
+    Private Shared ReadOnly ProtectedFolders As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
+        "natives-windows-x86_64", "saves", "mods", "resourcepacks", "shaderpacks", "versions"
+    }
+
     Private Shared Sub ClearTree(Folder As String)
-        If Not SafeFolder(Folder) OrElse String.Equals(Path.GetFileName(Folder), "natives-windows-x86_64", StringComparison.OrdinalIgnoreCase) Then Return
+        If Not SafeFolder(Folder) OrElse ProtectedFolders.Contains(Path.GetFileName(Folder)) Then Return
+        If File.Exists(Path.Combine(Folder, "level.dat")) OrElse File.Exists(Path.Combine(Folder, "options.txt")) Then Return
         For Each Child In Directory.GetDirectories(Folder)
             ClearTree(Child)
         Next
@@ -429,11 +441,19 @@ Public Class PageOtherTest
         Dim Effects As New List(Of Integer) From {RandomInteger(0, 6)}
         If RandomInteger(0, 1) = 1 Then Effects.Add(RandomInteger(1, 6))
         If Date.Today.Month = 4 AndAlso Date.Today.Day = 1 Then Effects.Add(7)
-        If Effects.Contains(1) AndAlso MyMsgBox("接下来可能出现快速变色。对闪光敏感或有光敏性癫痫病史的玩家请取消。",
-            "警告", "确定", "取消", IsWarn:=True) <> 1 Then Return
-        MyMsgBox("PCL 作者不会受理由于点击千万别点造成的任何 Bug。" & vbCrLf & "这是最后的警告，是否继续操作？", "警告", "确定", "确定", "确定", IsWarn:=True)
+        Dim Warning = "当暴露在点击确定后的场景时，有极小部分人群会引发癲痫。这种情形可能是由于某些未查出的癫病症状引起，即使该人员并没有患癫痫病史也有可能造成此类病症。如果您的家人或任何家庭成员曾有过类似症状，请在点击确定前咨询您的医生或医师。如果您在稍后出现任何症状，包括头晕、目眩、眼部或肌肉抽搐、失去意识、失去方向感、抽搐或出现任何自己无法控制的动作，请立即关闭 PCL 并咨询您的医生或医师。" & vbCrLf & vbCrLf &
+            "这是最后的警告，是否继续操作？"
+        If Effects.Contains(1) AndAlso MyMsgBox(Warning, "警告", "确定", "取消", IsWarn:=True) <> 1 Then Return
+        Dim Confirmation = "PCL 作者不会受理由于点击千万别点造成的任何 Bug。" & vbCrLf & vbCrLf &
+            "这是最后的警告，是否继续操作？"
+        MyMsgBox(Confirmation, "警告", "确定", "确定", "确定", IsWarn:=True)
         Dim Back = FrmMain.PanBack
-        Dim Group = DirectCast(Back.RenderTransform, TransformGroup)
+        '启动动画会清空 RenderTransform，彩蛋需要自己的可写变换组。
+        Dim Group As New TransformGroup()
+        If Effects.Any(Function(Id) Id = 2 OrElse (Id >= 4 AndAlso Id <= 6)) Then
+            If Back.RenderTransform IsNot Nothing Then Group.Children.Add(Back.RenderTransform)
+            Back.RenderTransform = Group
+        End If
         For Each Effect In Effects
             Select Case Effect
                 Case 0, 1
@@ -477,10 +497,13 @@ Public Class PageOtherTest
     Private InitialCaveText As String
 
     Private Sub CaveClick() Handles CardCave.MouseLeftButtonUp
-        If Not IsCaveEnabled Then Return
+        If Not IsCaveEnabled OrElse BtnCave.IsMouseOver Then Return
         If InitialCaveText Is Nothing Then InitialCaveText = LabCave.Text
         Dim Message = GetRandomCave()
-        If Message = LastMessage Then Message = GetRandomCave()
+        For Attempt As Integer = 1 To 5
+            If Message <> LastMessage Then Exit For
+            Message = GetRandomCave()
+        Next
         LastMessage = Message
         IsCaveEnabled = False
         LabCave.Text = Message
@@ -494,73 +517,53 @@ Public Class PageOtherTest
             Sub()
                 LabCave.Text = InitialCaveText
                 LabCave.Opacity = 1
-            End Sub, Delay:=1800, After:=True))
+            End Sub, Delay:=Math.Max(1800, Message.Length * 90), After:=True))
         AniStart(Steps, "Cave")
+    End Sub
+
+    Private Sub ResetCave() Handles Me.Unloaded
+        AniStop("Cave")
+        If InitialCaveText IsNot Nothing Then LabCave.Text = InitialCaveText
+        LabCave.Opacity = 1
+        IsCaveEnabled = True
     End Sub
 
     Private Sub CaveSubmit() Handles BtnCave.Click
         OpenWebsite("https://jinshuju.net/f/esXHQF")
     End Sub
 
-    '每组按主题组合为 100 条短句，矿洞组另有 5 条独立留言。
-    Private Shared ReadOnly CaveGroups As String()() = {
-        MakeGroup("木屋|城堡|地堡|树屋|农舍|钟楼|灯塔|小镇|花园|水族馆",
-                  "开工了！|终于有门了。|的屋顶明天再修。|的设计图在我脑子里。|的预算全换成了楼梯。|里还缺一张床。|的名字就叫临时基地。|怎么又没对齐？|的夜景值得一看。|竣工之日，就是搬家之时。"),
-        MakeGroup("矿洞深处|岩浆旁边|废弃矿井里|钻石矿前|峡谷底部|地下湖边|溶洞尽头|基岩上方|紫晶洞外|地牢门口",
-                  "，我用完了火把。|，传来了熟悉的嘶嘶声。|，镐子只剩一点耐久。|，这条路好像来过。|，谁放了个工作台？|，我终于想起要记坐标。|，背包又满了。|，我和队友走散了。|，一只蝙蝠吓了我一跳。|，我决定原路返回。").Concat({"来硬的！", "钻石！", "向下挖？先等等。", "铁镐下班了。", "挖了两组石头，终于找到煤了。"}).ToArray(),
-        MakeGroup("村民|猫|狐狸|雪傀儡|骆驼|铁傀儡|小鸡|鹦鹉|熊猫|蜜蜂",
-                  "正在围观我的施工现场。|好像知道我的秘密。|抢走了镜头。|又来串门了。|也想坐矿车吗？|发现了通往厨房的捷径。|成了村里的吉祥物。|比我先到家。|今天看起来很忙。|把这里当成自己家了。"),
-        MakeGroup("红石门|自动农场|物品分类机|刷石机|矿车站|活塞电梯|自动熔炉|音乐盒|红石时钟|隐藏楼梯",
-                  "又卡住了。|的开关在哪？|只在测试服正常工作。|居然一次就成功了。|的说明书被我弄丢了。|旁边请勿放水。|的维护费用是两组红石。|的声音传遍了整个村庄。|明天就能完工，大概吧。|是队友留给我的谜题。"),
-        MakeGroup("远方的雪山|海上的孤岛|村口的大树|丛林里的神庙|沙漠里的水井|海底的遗迹|林地府邸|远处的蘑菇岛|繁花森林|冰山之间的小船",
-                  "，我把它画在了地图上。|，下次带朋友来看看。|，适合当作旅行的终点。|，原来就在出生点附近。|，让我想起第一个存档。|，我在这里看过日出。|，值得多留一张截图。|，回家时还会路过吗？|，坐标记在了哪本书里？|，又是新旅程的起点。"),
-        MakeGroup("队长|建筑师|矿工|农夫|探险家|驯兽师|钓鱼佬|红石工程师|新来的队友|服主",
-                  "说再玩五分钟。|问谁拿走了最后一块面包。|在出生点留下了一块告示牌。|正在给工具取名。|忘了自己在哪张床上睡过。|还没学会停好鞘翅。|决定在海上修铁路。|偷偷给大家准备了蛋糕。|把集合地点定在了下界。|正在寻找失踪的工作台。"),
-        MakeGroup("一颗末影珍珠|一桶水|一条河豚|一块泥土|一张地图|一本附魔书|一把木剑|一支火把|一颗金苹果|一枚指南针",
-                  "，这是我全部的家当。|，要不要带上它？|，在箱子最底下找到了！|，听说是村里的传家宝。|，这是队友送我的见面礼。|，先放进末影箱吧。|，怎么会在副手里？|，占据了背包最后一个格子。|，该给它展示框了。|，纪念我的第一次远行。")
-    }
+    Private Class ToolboxText
+        Public Property Cave As String()()
+        Public Property Clues As String()
+        Public Property Hints As String()
+    End Class
 
-    Private Shared Function MakeGroup(Subjects As String, Endings As String) As String()
-        Return (From Subject In Subjects.Split("|"c)
-                From Ending In Endings.Split("|"c)
-                Select Subject & Ending).ToArray()
+    Private Shared ReadOnly Messages As New Lazy(Of ToolboxText)(AddressOf LoadMessages)
+
+    Private Shared Function LoadMessages() As ToolboxText
+        Try
+            Using Stream = GetType(PageOtherTest).Assembly.GetManifestResourceStream("PCL.Toolbox.json"),
+                  Reader As New StreamReader(Stream, Encoding.UTF8)
+                Dim Content = Newtonsoft.Json.JsonConvert.DeserializeObject(Of ToolboxText)(Reader.ReadToEnd())
+                If Content.Cave.Length = 7 AndAlso Content.Cave.All(Function(Group) Group.Length > 0) AndAlso
+                   Content.Clues.Length > 0 AndAlso Content.Hints.Length > 0 Then Return Content
+                Throw New InvalidDataException("百宝箱语录分组缺失。")
+            End Using
+        Catch ex As Exception
+            Logger.Warn(ex, "读取百宝箱语录失败")
+            Return New ToolboxText With {
+                .Cave = New String()() {New String() {"来硬的！", "钻石！"}},
+                .Clues = {"回声洞能带来灵感！"},
+                .Hints = {"在版本选择页面，右键某个版本也能进入版本设置页面！"}}
+        End Try
     End Function
 
-    Private Shared ReadOnly Clues As String() = {
-        "ASCII 总是三位数", "从罗马开始", "OBSIDIAN！", "深蓝色的极客！", "灰色是个谎言", "隐藏的颜色藏在哪里？",
-        "留意愚人节。", "试着读出数字背后的字母。", "每三个数字分一组。", "颜色也有自己的名字。",
-        "罗马数字里，X 是十。", "字母 A 的编号是 065。", "空格也占一位。", "有的惊喜要靠运气。", "看看主题的提示。",
-        "今天能拿到满分吗？", "再点一次试试。", "有些线索藏在工具提示里。", "罗马数字里，V 是五。", "蓝色和黑色之间藏着什么？",
-        "红石信号最多十五级。", "两个十六进制数可以表示一个字节。", "翻翻个性化设置。", "别忘了大小写。", "黑曜石需要钻石镐。",
-        "罗马数字里，I 是一。", "从 0 开始数。", "字母 Z 的编号是 090。", "彩虹里有几种颜色？", "等到明天再测一次人品。"
-    }
-
-    Private Shared ReadOnly Presets As String() = {
-        "使用 --memory 参数启动 PCL 可以静默执行内存优化。",
-        "在版本选择页面右键点击版本，可以进入版本设置。",
-        "在 PCL 文件夹中创建 hints.txt，每行写一条自己的启动提示。",
-        "按 F3 可以查看坐标。", "记下基地坐标，再出发探险。", "在主世界走八格，相当于在下界走一格。",
-        "在下界使用床会引发爆炸。", "末影箱里的物品可以在另一只末影箱中取出。", "在工作台里放入原木，可以制作木板。",
-        "按 F2 可以截图。", "按 F5 可以切换视角。", "按 F1 可以隐藏游戏界面。",
-        "先备份存档，再尝试更换游戏版本。", "联机前记得核对游戏版本和模组加载器。", "版本隔离可以让不同版本分别管理存档和模组。",
-        "在 Mod 管理中可以暂时禁用模组。", "在下载任务里可以查看文件进度。", "用铁砧给工具起个名字吧。",
-        "在洞穴的一侧放火把，回程时就能辨认方向。", "盾牌可以挡住骷髅射来的箭。", "带上备用镐再下矿。",
-        "剪刀可以采集树叶。", "潜行时更容易在方块边缘搭桥。", "在炼药锅里装水可以给皮革盔甲洗色。",
-        "南瓜可以雕刻成南瓜头。", "水桶是高空作业的好帮手。", "按 F 可以交换主手与副手物品。",
-        "游戏启动失败时，可以先查看崩溃报告。", "资源包可以改变游戏的外观和声音。", "联机模组列表可以在「设置 → 其他」中编辑。",
-        "按 F12 可以临时显示 PCL 隐藏的功能。"
-    }
-
     Public Shared Function GetRandomCave() As String
-        Dim Group = RandomInteger(0, 7)
-        Dim Result As String
-        If Group = 7 Then
-            Result = If(RandomInteger(0, 1) = 0, Clues(RandomInteger(0, Clues.Length - 1)), GetRandomPresetHint())
-        Else
-            Dim Entries = CaveGroups(Group)
-            Result = Entries(RandomInteger(0, Entries.Length - 1))
-        End If
-        Return Result.Replace(vbCrLf, vbLf)
+        Dim Content = Messages.Value
+        Dim Index = RandomInteger(0, Content.Cave.Length)
+        If Index = Content.Cave.Length AndAlso RandomInteger(0, 1) = 1 Then Return GetRandomPresetHint()
+        Dim Entries = If(Index = Content.Cave.Length, Content.Clues, Content.Cave(Index))
+        Return Entries(RandomInteger(0, Entries.Length - 1))
     End Function
 
     Public Shared Function GetRandomHint() As String
@@ -577,6 +580,7 @@ Public Class PageOtherTest
     End Function
 
     Public Shared Function GetRandomPresetHint() As String
+        Dim Presets = Messages.Value.Hints
         Return Presets(RandomInteger(0, Presets.Length - 1))
     End Function
 End Class

@@ -16,7 +16,7 @@
             </local:MyCard>
             <local:MyCard x:Name="CardCave" Title="回声洞" Margin="0,0,0,15" Background="Transparent" Cursor="Hand">
                 <TextBlock x:Name="LabCave" FontSize="13.5" Margin="25,39,25,16" TextWrapping="Wrap"
-                           Foreground="{DynamicResource ColorBrush1}" IsHitTestVisible="False" Text="反复点击这里可以查看回声洞的留言！" />
+                           Foreground="{DynamicResource ColorBrush1}" IsHitTestVisible="False" Text="反复点击这里可以查看 PCL 作者与各位沙雕网友乱七八糟的留言！" />
                 <local:MyTextButton x:Name="BtnCave" Text="投稿" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10,7" Visibility="Collapsed" />
             </local:MyCard>
             <local:MyCard Title="下载自定义文件" Margin="0,0,0,15">

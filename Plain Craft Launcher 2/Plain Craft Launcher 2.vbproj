@@ -940,6 +940,9 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Resources\Toolbox.json">
+      <LogicalName>PCL.Toolbox.json</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="..\third-party\fNbt-LICENSE.txt">
       <LogicalName>ThirdParty.fNbt-LICENSE.txt</LogicalName>
     </EmbeddedResource>
