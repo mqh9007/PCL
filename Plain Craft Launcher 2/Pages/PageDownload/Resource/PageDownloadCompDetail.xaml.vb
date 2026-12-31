@@ -511,9 +511,14 @@ GroupDone:
                     Dim LoaderName As String = Desc & "下载：" & PathUtils.GetFileNameWithoutExtension(Target) & " "
                     If Not PathUtils.IsSame(PathUtils.RemoveLastPart(Target), DefaultFolder) Then CachedFolder(File.ResourceType) = PathUtils.RemoveLastPart(Target)
                     Dim Loaders As New List(Of LoaderBase)
-                    Loaders.Add(New LoaderDownload("下载文件", {
-                        File.ToNetFile(Target, If(TargetResourceType = ResourceTypes.Any, ResourceVersion.DownloadReason.Dependency, ResourceVersion.DownloadReason.Standalone))
-                    }) With {.ProgressWeight = 6, .Block = True})
+                    If File.ResourceType = ResourceTypes.Mod AndAlso Not String.IsNullOrEmpty(File.SourceProjectId) AndAlso
+                        Not String.IsNullOrEmpty(File.Hash) AndAlso File.GameVersions.Any() Then
+                        Loaders.Add(PmLinkMods.ManualTask(File, Target, TargetVersion, TargetLoaders))
+                    Else
+                        Loaders.Add(New LoaderDownload("下载文件", {
+                            File.ToNetFile(Target, If(TargetResourceType = ResourceTypes.Any, ResourceVersion.DownloadReason.Dependency, ResourceVersion.DownloadReason.Standalone))
+                        }) With {.ProgressWeight = 6, .Block = True})
+                    End If
                     '启动
                     Dim Loader As New LoaderCombo(Of Integer)(LoaderName, Loaders) With {.OnStateChanged =
                     Sub(MyLoader)

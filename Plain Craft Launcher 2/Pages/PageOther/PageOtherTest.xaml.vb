@@ -9,6 +9,21 @@ Public Class PageOtherTest
     Private SuggestedName As String = ""
     Private Shared ReadOnly Pending As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
 
+    <DllImport("shell32.dll", ExactSpelling:=True)>
+    Private Shared Function SHGetKnownFolderPath(ByRef Id As Guid, Flags As UInteger, Token As IntPtr, ByRef Output As IntPtr) As Integer
+    End Function
+
+    Private Shared Function DownloadsFolder() As String
+        Dim Id As New Guid("374DE290-123F-4565-9164-39C4925E467B")
+        Dim Output As IntPtr = IntPtr.Zero
+        Try
+            If SHGetKnownFolderPath(Id, 0UI, IntPtr.Zero, Output) = 0 Then Return Marshal.PtrToStringUni(Output).TrimEnd("\"c) & "\"
+        Finally
+            Marshal.FreeCoTaskMem(Output)
+        End Try
+        Return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads") & "\"
+    End Function
+
     Private Sub MeLoaded() Handles Me.Loaded
         BtnCave.Visibility = If(CurrentRank >= DonationRank.Rank23, Visibility.Visible, Visibility.Collapsed)
         If InitializedForm Then Return
@@ -19,7 +34,8 @@ Public Class PageOtherTest
         TextDownloadName.ValidateRules.Add(NameRule)
         TextDownloadName.ValidateRules.Add(New ValidateFunc(Function(s) If(IsValidDownloadName(s), "", "文件名无效。")))
         TextDownloadFolder.Text = Settings.Get(Of String)("CacheDownloadFolder")
-        If String.IsNullOrWhiteSpace(TextDownloadFolder.Text) Then TextDownloadFolder.Text = Paths.Base & "PCL\MyDownload\"
+        If String.IsNullOrWhiteSpace(TextDownloadFolder.Text) OrElse
+            TextDownloadFolder.Text = Paths.Base & "PCL\MyDownload\" Then TextDownloadFolder.Text = DownloadsFolder()
         InitializedForm = True
         TextDownloadUrl.Validate()
         TextDownloadFolder.Validate()

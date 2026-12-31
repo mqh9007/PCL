@@ -101,6 +101,9 @@ Public Class ResourceVersion
     ''' 作为该版本依赖项的项目 ID。
     ''' 它们可能没有加载，在加载后会添加到 Dependencies 中（主要是因为 Modrinth 返回的是字符串 ID 而非 Slug，导致 Project.Id 查询不到）。
     ''' </summary>
+    Friend SourcePlatform As ResourcePlatforms
+    Friend SourceProjectId As String
+    Friend RequiredProjects As New Dictionary(Of String, String)
     Private RawDependencies As New List(Of String)
     ''' <summary>
     ''' 作为该版本依赖项的项目 ID。
@@ -118,6 +121,8 @@ Public Class ResourceVersion
             .ResourceType = ExpectedResourceType
             If Data.ContainsKey("gameId") Then
 #Region "CurseForge"
+                .SourcePlatform = ResourcePlatforms.CurseForge
+                .SourceProjectId = Data("modId")?.ToString()
                 '简单信息
                 .Id = Data("id")
                 .Display = Data("displayName").ToString.Replace("	", "").Trim(" ")
@@ -138,10 +143,12 @@ Public Class ResourceVersion
                 .DownloadUrls = .DownloadUrls.Distinct.ToList '最终去重
                 'Dependencies
                 If Data.ContainsKey("dependencies") Then
-                    .RawDependencies = Data("dependencies").
-                            Where(Function(d) d("relationType").ToObject(Of Integer) = 3 AndAlso '种类为依赖
-                                              d("modId").ToObject(Of Integer) <> 306612 AndAlso d("modId").ToObject(Of Integer) <> 634179). '排除 Fabric API 和 Quilt API
-                            Select(Function(d) d("modId").ToString).ToList
+                    For Each d In Data("dependencies")
+                        Dim RequiredId = d("modId")?.ToString()
+                        If d("relationType").ToObject(Of Integer) = 3 AndAlso Not String.IsNullOrEmpty(RequiredId) Then .RequiredProjects(RequiredId) = Nothing
+                    Next
+                    '仅在资源页隐藏常见 API，安装时保留所有必需项。
+                    .RawDependencies = .RequiredProjects.Keys.Except({"306612", "634179"}).ToList()
                 End If
                 'GameVersions
                 Dim RawVersions As List(Of String) = Data("gameVersions").Select(Function(t) t.ToString.Trim.Lower).ToList
@@ -165,6 +172,8 @@ Public Class ResourceVersion
 #End Region
             Else
 #Region "Modrinth"
+                .SourcePlatform = ResourcePlatforms.Modrinth
+                .SourceProjectId = Data("project_id")?.ToString()
                 '简单信息
                 .Id = Data("id")
                 .Display = Data("name").ToString.Replace("	", "").Trim(" ")
@@ -195,11 +204,12 @@ Public Class ResourceVersion
                 End If
                 'Dependencies
                 If Data.ContainsKey("dependencies") Then
-                    .RawDependencies = Data("dependencies").
-                            Where(Function(d) d("dependency_type") = "required" AndAlso '种类为依赖
-                                              d("project_id") <> "P7dR8mSH" AndAlso d("project_id") <> "qvIfYCYJ" AndAlso '排除 Fabric API 和 Quilt API
-                                              d("project_id").ToString.Length > 0). '有时候真的会空……
-                            Select(Function(d) d("project_id").ToString).ToList
+                    For Each d In Data("dependencies")
+                        Dim RequiredId = d("project_id")?.ToString()
+                        If d("dependency_type") = "required" AndAlso Not String.IsNullOrEmpty(RequiredId) Then .RequiredProjects(RequiredId) = d("version_id")?.ToString()
+                    Next
+                    '仅在资源页隐藏常见 API，安装时保留所有必需项。
+                    .RawDependencies = .RequiredProjects.Keys.Except({"P7dR8mSH", "qvIfYCYJ"}).ToList()
                 End If
                 'GameVersions
                 Dim RawVersions As List(Of String) = Data("game_versions").Select(Function(t) t.ToString.Trim.Lower).ToList
@@ -279,7 +289,7 @@ Public Class ResourceVersion
     ''' <summary>
     ''' 项目 ID 对应的版本信息的缓存。不会保存到文件。
     ''' </summary>
-    Protected Friend Shared ProjectFilesCache As New Dictionary(Of String, List(Of ResourceVersion))
+    Protected Friend Shared ProjectFilesCache As New System.Collections.Concurrent.ConcurrentDictionary(Of String, List(Of ResourceVersion))
 
     '序列化
 

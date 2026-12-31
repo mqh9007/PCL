@@ -676,7 +676,7 @@ NoSubtitle:
     ''' <summary>
     ''' 工程 ID 对应的工程实例的缓存。不会保存到文件。
     ''' </summary>
-    Protected Friend Shared Cache As New Dictionary(Of String, ResourceProject)
+    Protected Friend Shared Cache As New System.Collections.Concurrent.ConcurrentDictionary(Of String, ResourceProject)
 
     ''' <summary>
     ''' 检查是否与某个 Project 是相同的工程，只是在不同的网站。

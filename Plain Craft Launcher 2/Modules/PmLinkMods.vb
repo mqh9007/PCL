@@ -1,3 +1,4 @@
+Imports System.Net.Http
 Imports System.Windows.Controls.Primitives
 Imports System.Text.RegularExpressions
 
@@ -6,17 +7,16 @@ Friend Module PmLinkMods
     Friend ReadOnly DefaultList As String = Encoding.UTF8.GetString(Convert.FromBase64String(BundledList)).ReplaceLineEndings(",")
     Private Active As Boolean
 
-    Friend Function BeforeLaunch(Instance As McInstance) As Boolean
+    Friend Function BeforeLaunch(Instance As McInstance, Options As McLaunchOptions) As Boolean
         If Active Then Return False
-        Show(Instance, False)
+        Show(Instance, False, Options)
         Return True
     End Function
 
-    Friend Sub Show(Instance As McInstance, Manual As Boolean)
+    Friend Sub Show(Instance As McInstance, Manual As Boolean, Optional Options As McLaunchOptions = Nothing)
         If Active OrElse Instance Is Nothing OrElse IsProgramEnding Then Return
         Try
-            Dim Names = Settings.Get(Of String)("PmLinkModList").Split({","c, "，"c}, StringSplitOptions.RemoveEmptyEntries).
-                Select(Function(s) s.Trim()).Where(Function(s) s <> "").Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            Dim Names = Presets()
             If Names.Count = 0 Then
                 If Manual Then MyMsgBox("请先在「设置 → 其他 → 联机模组」中填写模组原名。", "联机模组补全")
                 Return
@@ -27,9 +27,23 @@ Friend Module PmLinkMods
                 Return
             End If
             Active = True
-            Dim View As New LinkModDialog(Instance, Names, Manual)
-            MyMsgBox($"是否为 {Instance.Name} 补全缺少的联机模组？", "联机模组补全", "下载所选", If(Manual, "关闭", "跳过并启动"),
-                     Button1Action:=AddressOf View.Install, BuildBody:=AddressOf View.Build)
+            Dim View As New LinkModDialog(Instance, Names)
+            Dim Answer = MyMsgBox($"是否为 {Instance.Name} 补全缺少的联机模组？", "联机模组补全", "下载所选", If(Manual, "关闭", "跳过并启动"),
+                     BuildBody:=AddressOf View.Build)
+            If Answer <> 1 Then Return
+            Dim Selected = View.Selection()
+            If Selected.Count = 0 Then Return
+            If McInstanceLock.IsLocked(Instance) OrElse McLaunchLoader.State = LoadState.Loading OrElse
+                McWatcherList.Any(Function(w) w.GameProcess IsNot Nothing AndAlso Not w.GameProcess.HasExited AndAlso
+                                           PathUtils.IsSame(w.Instance.PathIndie, Instance.PathIndie)) Then
+                Hint("请先关闭正在运行的游戏并等待版本修改完成。", HintType.Red)
+                Return
+            End If
+            If Manual Then
+                QueueInstall(Instance, InstallTask(Instance, Selected))
+            Else
+                Options.LinkMods = Selected
+            End If
         Catch ex As Exception
             Logger.Warn(ex, "检查联机模组失败")
             If Manual Then Hint("联机模组检查失败，请查看日志。", HintType.Red)
@@ -82,18 +96,15 @@ Friend Module PmLinkMods
 
     Private Class LinkModDialog
         Private ReadOnly Instance As McInstance
-        Private ReadOnly Manual As Boolean
         Private ReadOnly Folder As String
         Private ReadOnly Version As McVersion
         Private ReadOnly Rows As List(Of ModRow)
         Private ReadOnly Summary As New TextBlock With {.FontSize = 16, .TextWrapping = TextWrapping.Wrap, .Margin = New Thickness(0, 4, 0, 10)}
         Private Dialog As MyMsgText
         Private Closed As Boolean
-        Private Installing As Boolean
 
-        Public Sub New(Target As McInstance, Names As List(Of String), IsManual As Boolean)
+        Public Sub New(Target As McInstance, Names As List(Of String))
             Instance = Target
-            Manual = IsManual
             Folder = Path.Combine(Target.PathIndie, "mods")
             Version = Target.Version
             Rows = Names.Select(Function(s) New ModRow(s)).ToList()
@@ -153,7 +164,6 @@ Friend Module PmLinkMods
         End Sub
 
         Private Sub RefreshSelection()
-            If Installing Then Return
             Dim Available = Rows.Where(Function(Row) Row.Candidate IsNot Nothing).Count()
             Dim Selected = Rows.Where(Function(Row) Row.Candidate IsNot Nothing AndAlso Row.Choice.IsChecked.GetValueOrDefault()).Count()
             Summary.Text = If(Available = 0, "检查完成，没有可直接补全的模组。",
@@ -194,50 +204,10 @@ Friend Module PmLinkMods
             RunInUiWait(Sub() Row.Status("待补全", Brushes.RoyalBlue, Project.RawName & " · " & Pick.FileName))
         End Sub
 
-        Public Sub Install()
-            If Not Dialog.Btn1.IsEnabled Then Return
-            If McInstanceLock.IsLocked(Instance) OrElse McLaunchLoader.State = LoadState.Loading OrElse
-               McWatcherList.Any(Function(w) w.GameProcess IsNot Nothing AndAlso Not w.GameProcess.HasExited AndAlso
-                                             PathUtils.IsSame(w.Instance.PathIndie, Instance.PathIndie)) Then
-                Hint("请先关闭正在运行的游戏并等待版本修改完成。", HintType.Red)
-                Return
-            End If
-            Dim Selected = Rows.Where(Function(Row) Row.Candidate IsNot Nothing AndAlso Row.Choice.IsChecked.GetValueOrDefault()).ToList()
-            If Selected.Count = 0 Then Return
-            Installing = True
-            For Each Row In Rows
-                Row.Choice.IsEnabled = False
-            Next
-            Dialog.Btn1.IsEnabled = False
-            Dialog.Btn2.IsEnabled = False
-            Summary.Text = "正在下载并校验模组…"
-            RunInNewThread(
-            Sub()
-                Dim Completed = 0
-                Dim Failed = 0
-                For Each Row In Selected
-                    Try
-                        RunInUiWait(Sub() Row.Status("下载中", Brushes.DarkCyan))
-                        InstallFile(Row.Candidate, Folder, Version)
-                        Completed += 1
-                        RunInUiWait(Sub() Row.Status("已补全", Brushes.SeaGreen))
-                    Catch ex As Exception
-                        Failed += 1
-                        Logger.Warn(ex, "补全联机模组失败：" & Row.Name)
-                        RunInUiWait(Sub() Row.Status("安装失败", Brushes.Firebrick, ex.Message))
-                    End Try
-                Next
-                RunInUi(
-                Sub()
-                    Summary.Text = $"已补全 {Completed} 个模组" & If(Failed > 0, $"，{Failed} 个失败。", "。")
-                    Dialog.Btn1.Visibility = Visibility.Collapsed
-                    Dialog.Btn2.Text = If(Manual, "完成", "继续启动")
-                    Dialog.Btn2.IsEnabled = True
-                    If Completed > 0 AndAlso FrmInstanceMod IsNot Nothing AndAlso FrmInstanceMod.IsLoaded AndAlso
-                        PageInstanceLeft.Instance Is Instance Then FrmInstanceMod.ReloadModList(True)
-                End Sub)
-            End Sub, "PM Link Mod Install")
-        End Sub
+        Public Function Selection() As List(Of ResourceVersion)
+            Return Rows.Where(Function(r) r.Candidate IsNot Nothing AndAlso r.Choice.IsChecked.GetValueOrDefault()).
+                Select(Function(r) r.Candidate).ToList()
+        End Function
     End Class
 
     Private Function ReadMods(Folder As String, Version As McVersion) As List(Of LocalResourceFile)
@@ -259,9 +229,71 @@ Friend Module PmLinkMods
         Return Result.OrderByDescending(Function(m) m.IsEnabled).ToList()
     End Function
 
+    Private Function Presets() As List(Of String)
+        Return Settings.Get(Of String)("PmLinkModList").Split({","c, "，"c}, StringSplitOptions.RemoveEmptyEntries).
+                Select(Function(s) s.Trim()).Where(Function(s) s <> "").Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+    End Function
+
+    Private WarmupEnabled As Boolean
+    Private ReadOnly Searches As New System.Collections.Concurrent.ConcurrentDictionary(Of String, Lazy(Of ResourceProject))
+
+    Friend Sub EnableWarmup()
+        Volatile.Write(WarmupEnabled, True)
+        Warmup(McInstanceSelected)
+    End Sub
+
+    Friend Sub Warmup(Instance As McInstance)
+        If Not Volatile.Read(WarmupEnabled) OrElse Instance Is Nothing Then Return
+        RunInNewThread(
+        Sub()
+            Try
+                If Not Instance.Modable Then Return
+                For Each Preset In Presets()
+                    If IsProgramEnding OrElse McInstanceSelected IsNot Instance Then Return
+                    FindProject(Preset, Instance.Version)
+                Next
+            Catch ex As Exception
+                Logger.Warn(ex, "预加载联机模组失败")
+            End Try
+        End Sub, "PM Link Mod Warmup")
+    End Sub
+
     Private Function FindProject(Name As String, Version As McVersion) As ResourceProject
+        Dim Key = $"{NameKey(Name)}:{Version.VanillaName}:{Version.ModLoaders}"
+        Dim Search = Searches.GetOrAdd(Key, Function(k) New Lazy(Of ResourceProject)(Function() ResolveProject(Name, Version)))
+        Try
+            Dim Result = Search.Value
+            If Result IsNot Nothing Then Return Result
+        Catch
+            Searches.TryRemove(Key, Search)
+            Throw
+        End Try
+        Searches.TryRemove(Key, Search)
+        Return Nothing
+    End Function
+
+    Private Function ResolveProject(Name As String, Version As McVersion) As ResourceProject
+        Dim Fallback As ResourceProject = Nothing
+        Dim Failure As Exception = Nothing
+        For Each Source In {ResourcePlatforms.CurseForge, ResourcePlatforms.Modrinth}
+            Try
+                Dim Project = SearchProject(Name, Version, Source)
+                If Project Is Nothing Then Continue For
+                Dim Files = ResourceVersion.FromProjectId(Project.Id, Source, False)
+                If Files.Any(Function(f) IsCompatible(f, Version)) Then Return Project
+                Fallback = If(Fallback, Project)
+            Catch ex As Exception
+                Failure = ex
+                Logger.Warn(ex, $"查询 {Source} 联机模组失败：{Name}")
+            End Try
+        Next
+        If Fallback Is Nothing AndAlso Failure IsNot Nothing Then Throw Failure
+        Return Fallback
+    End Function
+
+    Private Function SearchProject(Name As String, Version As McVersion, Source As ResourcePlatforms) As ResourceProject
         Dim Request As New ResourceSearcher.SearchRequest(ResourceTypes.Mod, New ResourceSearcher.SearchResult, 1) With {
-            .SearchText = Name, .ModLoaders = Version.ModLoaders}
+            .SearchText = Name, .Sources = Source, .ModLoaders = Version.ModLoaders}
         Try
             ResourceSearcher.GetLoader(Function() Request).WaitForExit(Request)
         Catch ex As Exception When ex.Message.Contains("没有搜索结果")
@@ -285,14 +317,189 @@ Friend Module PmLinkMods
             Regex.IsMatch(Item.FileName, "\.(jar|litemod)$", RegexOptions.IgnoreCase)
     End Function
 
-    Private Sub InstallFile(Item As ResourceVersion, Folder As String, Version As McVersion)
-        Dim Target = Path.Combine(Folder, Item.FileName)
+    Private ReadOnly InstallGate As New SemaphoreSlim(1, 1)
+
+    Friend Sub QueueInstall(Instance As McInstance, StepLoader As LoaderBase)
+        Dim Combo As New LoaderCombo(Of Integer)(StepLoader.Name & "：" & Instance.Name, {StepLoader})
+        Combo.OnStateChanged =
+            Sub()
+                LoaderStateChangedHintOnly(Combo)
+                If Combo.State <> LoadState.Finished Then Return
+                RunInUi(Sub()
+                            If FrmInstanceMod IsNot Nothing AndAlso FrmInstanceMod.IsLoaded AndAlso
+                                PageInstanceLeft.Instance Is Instance Then FrmInstanceMod.ReloadModList(True)
+                        End Sub)
+            End Sub
+        Combo.Start(1)
+        LoaderTaskbarAdd(Combo)
+        FrmMain.BtnExtraDownload.ShowRefresh()
+        FrmMain.BtnExtraDownload.Ribble()
+    End Sub
+
+    Friend Function InstallTask(Instance As McInstance, Roots As List(Of ResourceVersion),
+                                Optional Imported As IEnumerable(Of String) = Nothing) As LoaderBase
+        Dim Folder = Path.Combine(Instance.PathIndie, "mods")
+        Return New LoaderTask(Of Integer, Integer)(If(Imported Is Nothing, "补全联机模组及前置", "补全前置模组"),
+            Sub(Worker)
+                Dim Items = If(Imported Is Nothing, Roots, Identify(Imported))
+                If Items.Count > 0 Then Install(Worker, Folder, Instance.Version, Items, Nothing)
+            End Sub) With {.ProgressWeight = 12}
+    End Function
+
+    Friend Function ManualTask(Item As ResourceVersion, Target As String, Game As String, Loaders As ModLoaders) As LoaderBase
+        Return New LoaderTask(Of Integer, Integer)("下载模组及前置",
+            Sub(Worker)
+                Dim Folder = Path.GetDirectoryName(Target)
+                Dim Candidates = New List(Of McInstance) From {McInstanceSelected}
+                Candidates.AddRange(McInstanceList.Values.SelectMany(Function(group) group))
+                Dim Match = Candidates.FirstOrDefault(Function(v) v IsNot Nothing AndAlso v.IsLoaded AndAlso
+                    PathUtils.IsSame(Path.Combine(v.PathIndie, "mods"), Folder) AndAlso IsCompatible(Item, v.Version))
+                Dim Version As McVersion
+                If Match IsNot Nothing Then
+                    Version = Match.Version
+                Else
+                    If Not Item.GameVersions.Contains(Game) Then Game = Item.GameVersions.First()
+                    Version = New McVersion(Game, True)
+                    If (Loaders And Item.ModLoaders) = ModLoaders.None Then Loaders = Item.ModLoaders
+                    If Loaders <> ModLoaders.None Then Version.ModLoaderVersions.Add(Loaders.Flags.First(), "")
+                End If
+                Install(Worker, Folder, Version, New List(Of ResourceVersion) From {Item}, Target)
+            End Sub) With {.ProgressWeight = 6}
+    End Function
+
+    '复用本地资源识别的指纹接口；指纹命中后再校验文件哈希。
+    Private Function Identify(Imported As IEnumerable(Of String)) As List(Of ResourceVersion)
+        Dim Pending = Imported.Where(Function(f) File.Exists(f)).Select(Function(f) New LocalResourceFile(f)).ToList()
+        Dim Result As New List(Of ResourceVersion)
+        If Pending.Count = 0 Then Return Result
+        Try
+            Dim Hashes = Pending.Select(Function(m) m.CurseForgeHash).Distinct().ToList()
+            Dim Matches As JContainer = DlModRequest("https://api.curseforge.com/v1/fingerprints/432", HttpMethod.Post,
+                $"{{""fingerprints"": [{Hashes.Join(",")}]}}", "application/json")("data")("exactMatches")
+            For Each Entry In Matches
+                Dim Item = ResourceVersion.FromPlatformJson(Entry("file"), ResourceTypes.Mod)
+                If Pending.RemoveAll(Function(m) MatchesHash(m, Item.Hash)) > 0 Then Result.Add(Item)
+            Next
+        Catch ex As Exception
+            Logger.Warn(ex, "CurseForge 本地模组识别失败")
+        End Try
+        If Pending.Count > 0 Then
+            Dim Hashes = Pending.Select(Function(m) m.ModrinthHash).Distinct().ToList()
+            Dim Data As JObject = DlModRequest("https://api.modrinth.com/v2/version_files", HttpMethod.Post,
+                $"{{""hashes"": [""{Hashes.Join(""",""")}""], ""algorithm"": ""sha1""}}", "application/json")
+            For Each Hash In Hashes
+                If Data(Hash) Is Nothing Then
+                    Hint("有本地模组未能识别，请手动检查前置。", HintType.Red)
+                    Continue For
+                End If
+                Dim Item = ResourceVersion.FromPlatformJson(Data(Hash), ResourceTypes.Mod)
+                If Item.Hash = Hash Then Result.Add(Item)
+            Next
+        End If
+        Return Result
+    End Function
+
+    Private Function MatchesHash(Entry As LocalResourceFile, Hash As String) As Boolean
+        If String.IsNullOrEmpty(Hash) Then Return False
+        Return If(Hash.Length = 32, CryptographyUtils.ComputeFileHash(Entry.File.FullName, CryptographyUtils.HashMethod.Md5),
+                  Entry.ModrinthHash).Equals(Hash, StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    Private Sub Install(Worker As LoaderBase, Folder As String, Version As McVersion, Roots As List(Of ResourceVersion), CustomTarget As String)
+        Dim Token = Worker.CreateCancellationToken()
+        InstallGate.Wait(Token)
+        Try
+            Dim Plan As New InstallPlan(Folder, Version, Token)
+            For Each Item In Roots
+                Plan.Visit(Item, CustomTarget)
+            Next
+            Dim Count = Plan.Files.Count
+            For i = 0 To Count - 1
+                Token.ThrowIfCancellationRequested()
+                Dim Entry = Plan.Files(i)
+                Dim Progress = Worker.CreateSyncProgressProvider(i / Count, (i + 1) / Count)
+                InstallFile(Entry.Value, Entry.Key, Version, Token, Progress, Roots.Contains(Entry.Value))
+            Next
+        Finally
+            InstallGate.Release()
+        End Try
+    End Sub
+
+    Private Class InstallPlan
+        Private ReadOnly Folder As String
+        Private ReadOnly Version As McVersion
+        Private ReadOnly Token As CancellationToken
+        Private ReadOnly Local As List(Of LocalResourceFile)
+        Private ReadOnly Seen As New Dictionary(Of String, ResourceVersion)
+        Private ReadOnly Hashes As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Private ReadOnly Targets As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Public ReadOnly Files As New List(Of KeyValuePair(Of String, ResourceVersion))
+
+        Public Sub New(Location As String, Game As McVersion, Cancellation As CancellationToken)
+            Folder = Location
+            Version = Game
+            Token = Cancellation
+            Local = ReadMods(Location, Game)
+        End Sub
+
+        '进入节点时登记，返回时下载。循环依赖与多个根共用的前置只处理一次。
+        Public Sub Visit(Item As ResourceVersion, Optional CustomTarget As String = Nothing)
+            Token.ThrowIfCancellationRequested()
+            Dim Key = Item.SourcePlatform.ToString() & ":" & Item.SourceProjectId
+            If Seen.ContainsKey(Key) Then Return
+            Seen.Add(Key, Item)
+            If Not Hashes.Add(Item.Hash) Then Return
+            For Each Requirement In Item.RequiredProjects
+                Token.ThrowIfCancellationRequested()
+                Dim DepKey = Item.SourcePlatform.ToString() & ":" & Requirement.Key
+                Dim Pick As ResourceVersion = Nothing
+                If Not Seen.TryGetValue(DepKey, Pick) Then
+                    Dim Versions = ResourceVersion.FromProjectId(Requirement.Key, Item.SourcePlatform, False)
+                    Dim ByHash = Versions.Where(Function(v) Not String.IsNullOrEmpty(v.Hash)).
+                        GroupBy(Function(v) v.Hash).ToDictionary(Function(g) g.Key, Function(g) g.First(), StringComparer.OrdinalIgnoreCase)
+                    Dim HasMd5 = ByHash.Keys.Any(Function(h) h.Length = 32)
+                    For Each Entry In Local
+                        If ByHash.TryGetValue(Entry.ModrinthHash, Pick) OrElse
+                            (HasMd5 AndAlso ByHash.TryGetValue(CryptographyUtils.ComputeFileHash(Entry.File.FullName, CryptographyUtils.HashMethod.Md5), Pick)) Then
+                            If Not Entry.IsEnabled Then Throw New IOException("请先启用前置模组：" & Entry.File.Name)
+                            Exit For
+                        End If
+                    Next
+                    If Pick Is Nothing Then
+                        Pick = Versions.Where(Function(v) IsCompatible(v, Version) AndAlso
+                            (String.IsNullOrEmpty(Requirement.Value) OrElse v.Id = Requirement.Value)).
+                            OrderBy(Function(v) v.ReleaseType).ThenByDescending(Function(v) v.ReleaseDate).FirstOrDefault()
+                    End If
+                End If
+                If Pick Is Nothing OrElse (Not String.IsNullOrEmpty(Requirement.Value) AndAlso Pick.Id <> Requirement.Value) Then
+                    Throw New IOException($"{Item.FileName} 缺少兼容的前置模组：{Requirement.Key}")
+                End If
+                Visit(Pick)
+            Next
+            If Local.Any(Function(m) MatchesHash(m, Item.Hash)) Then Return
+            Dim Target = If(CustomTarget, Path.Combine(Folder, Item.FileName))
+            If Not Targets.Add(Target) OrElse File.Exists(Target) OrElse File.Exists(Target & ".disabled") OrElse File.Exists(Target & ".old") Then
+                Throw New IOException("模组文件已存在或存在同名冲突：" & Target)
+            End If
+            Files.Add(New KeyValuePair(Of String, ResourceVersion)(Target, Item))
+        End Sub
+    End Class
+
+    Private Sub InstallFile(Item As ResourceVersion, Target As String, Version As McVersion, Token As CancellationToken,
+                            Progress As ProgressProvider, IsRoot As Boolean)
+        Dim Folder = Path.GetDirectoryName(Target)
         Directory.CreateDirectory(Folder)
         Dim Temp = Path.Combine(Folder, ".pcl-" & Guid.NewGuid().ToString("N") & ".tmp")
         Try
-            Dim Download As New LoaderDownload("下载联机模组", {
-                Item.ToNetFile(Temp, ResourceVersion.DownloadReason.Standalone, Version.VanillaName, Version.ModLoaders)})
-            Download.WaitForExit()
+            Dim Reason = If(IsRoot, ResourceVersion.DownloadReason.Standalone, ResourceVersion.DownloadReason.Dependency)
+            Dim Download As New LoaderDownload("下载模组", {Item.ToNetFile(Temp, Reason, Version.VanillaName, Version.ModLoaders)})
+            Try
+                Download.WaitForExit(c:=Token, p:=Progress)
+            Catch ex As OperationCanceledException
+                Download.Cancel()
+                Throw
+            End Try
+            Token.ThrowIfCancellationRequested()
             Dim Check As New FileChecker With {.ActualSize = Item.Size, .Hash = Item.Hash}
             Dim Problem = Check.Check(Temp)
             If Problem IsNot Nothing Then Throw New InvalidDataException(Problem)

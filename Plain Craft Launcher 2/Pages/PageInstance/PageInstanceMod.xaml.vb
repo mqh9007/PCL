@@ -1,3 +1,5 @@
+Imports System.Text.RegularExpressions
+
 Public Class PageInstanceMod
     Implements IRefreshable
 
@@ -310,14 +312,28 @@ Public Class PageInstanceMod
             '处于 Mod 管理页面
 Install:
             Try
+                Dim Imported As New List(Of String)
+                Dim ModsFolder = Path.Combine(Instance.PathIndie, "mods")
+                Dim Existing = If(Directory.Exists(ModsFolder), Directory.GetFiles(ModsFolder), Array.Empty(Of String)()).
+                    Where(Function(f) Regex.IsMatch(f, "\.(jar|zip|litemod)(\.disabled|\.old)?$", RegexOptions.IgnoreCase)).
+                    Select(Function(f) New LocalResourceFile(f)).ToList()
                 For Each ModFile In FilePathList
                     Dim NewFileName = (New LocalResourceFile(ModFile)).EnabledName
                     If Not NewFileName.Contains(".") Then NewFileName += ".jar" '#4227
                     NewFileName = Instance.PathIndie & "mods\" & NewFileName
                     If PathUtils.IsSame(ModFile, NewFileName) Then Continue For '防止安装相同文件导致文件被删除
+                    Dim Incoming As New LocalResourceFile(ModFile)
+                    Dim Same = Existing.FirstOrDefault(Function(m) m.File.Length = Incoming.File.Length AndAlso m.ModrinthHash = Incoming.ModrinthHash)
+                    If Same IsNot Nothing Then
+                        If Same.IsEnabled Then Imported.Add(Same.File.FullName)
+                        Continue For
+                    End If
                     FileUtils.Delete(NewFileName, True)
                     FileUtils.Copy(ModFile, NewFileName)
+                    Imported.Add(NewFileName)
+                    Existing.Add(New LocalResourceFile(NewFileName))
                 Next
+                If Imported.Count > 0 Then PmLinkMods.QueueInstall(Instance, PmLinkMods.InstallTask(Instance, Nothing, Imported))
                 If FilePathList.IsSingle Then
                     Hint($"已安装 {(New LocalResourceFile(FilePathList.First)).EnabledName}！", HintType.Green)
                 Else
@@ -612,6 +628,7 @@ Install:
                     Logger.Warn(ex, "替换旧版 Mod 文件时被主动取消")
                 End Try
             End Sub))
+            InstallLoaders.Add(PmLinkMods.InstallTask(PageInstanceLeft.Instance, Nothing, FileCopyList.Values))
             '结束处理
             Dim Loader As New LoaderCombo(Of IEnumerable(Of LocalResourceFile))("Mod 更新：" & PageInstanceLeft.Instance.Name, InstallLoaders)
             Dim PathMods As String = PageInstanceLeft.Instance.PathIndie & "mods\"

@@ -41,7 +41,7 @@
                     <local:MyTextBox x:Name="TextDownloadUrl" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" VerticalAlignment="Top" AutomationProperties.Name="下载地址" />
                     <TextBlock Grid.Row="3" Text="保存到" Margin="0,6,25,0" />
                     <local:MyTextBox x:Name="TextDownloadFolder" Grid.Row="3" Grid.Column="1" VerticalAlignment="Top" AutomationProperties.Name="保存到" />
-                    <local:MyButton x:Name="BtnDownloadSelect" Grid.Row="3" Grid.Column="2" Margin="6,2,0,1" Text="选择" />
+                    <local:MyTextButton x:Name="BtnDownloadSelect" Grid.Row="3" Grid.Column="2" VerticalAlignment="Top" Height="28" Padding="0" Margin="10,0,4,0" Text="选择" />
                     <TextBlock Grid.Row="5" Text="文件名" Margin="0,6,25,0" />
                     <local:MyTextBox x:Name="TextDownloadName" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" VerticalAlignment="Top" AutomationProperties.Name="文件名" />
                     <StackPanel Grid.Row="6" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,7,0,0">
