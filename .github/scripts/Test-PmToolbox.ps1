@@ -10,11 +10,11 @@ $content = $page.GetMethod('LoadMessages', $flags).Invoke($null, $null)
 $sizes = for ($index = 0; $index -lt $content.Cave.Length; $index++) { $content.Cave[$index].Length }
 if (($sizes -join ',') -ne '100,105,100,100,100,100,100' -or
     $content.Clues.Length -ne 30 -or $content.Hints.Length -lt 26 -or ($content.Hints -match 'String::Format')) {
-    throw 'The embedded toolbox messages are incomplete.'
+    throw "Invalid groups: $($sizes -join ',') clues=$($content.Clues.Length) hints=$($content.Hints.Length)"
 }
 $score = $page.GetMethod('DailyScore', $flags)
 $values = foreach ($day in 0..365) {
-    $arguments = @(([datetime]'2024-01-01').AddDays($day), 'test-machine')
+    $arguments = @(([datetime]'2024-01-01').AddDays($day).PSObject.BaseObject, 'test-machine')
     $value = $score.Invoke($null, $arguments)
     if ($value -lt 0 -or $value -gt 100 -or $value -ne $score.Invoke($null, $arguments)) {
         throw 'Invalid or inconsistent daily score.'
@@ -24,7 +24,7 @@ $values = foreach ($day in 0..365) {
 if (($values | Select-Object -Unique).Count -lt 2) { throw 'Daily score is constant.' }
 
 # Only exercise the recursive helper inside an isolated temporary directory.
-$fixture = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
+[string]$fixture = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($fixture)
 try {
     $protected = @('WailaErrorOutput.txt', 'saves/world/level.dat', 'mods/test.jar',
@@ -34,7 +34,7 @@ try {
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
         [IO.File]::WriteAllText($target, 'test')
     }
-    [void]$page.GetMethod('ClearTree', $flags).Invoke($null, @($fixture))
+    [void]$page.GetMethod('ClearTree', $flags).Invoke($null, @($fixture.PSObject.BaseObject))
     foreach ($relative in $protected) {
         if (![IO.File]::Exists((Join-Path $fixture $relative))) { throw "Removed protected file $relative" }
     }

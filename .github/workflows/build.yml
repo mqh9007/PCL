@@ -154,7 +154,12 @@ jobs:
     - name: Test toolbox resources, daily scores and cleanup
       if: matrix.configuration == 'Release'
       shell: powershell
-      run: ./.github/scripts/Test-PmToolbox.ps1
+      run: |
+        try { ./.github/scripts/Test-PmToolbox.ps1 }
+        catch {
+          Write-Output "::error::Line $($_.InvocationInfo.ScriptLineNumber) - $($_.Exception.GetBaseException().Message)"
+          exit 1
+        }
 
     - name: Test multiplayer server list
       if: matrix.configuration == 'Release'
