@@ -59,3 +59,50 @@ $text = [Windows.Documents.TextRange]::new($bullet.ContentStart, $bullet.Content
 if ($text -ne 'New and code' -or $bullet.FontSize -lt 17 -or $bullet.Inlines.FirstInline -isnot [Windows.Documents.Bold]) {
     throw "Unexpected bullet. Text [$text] Size $($bullet.FontSize) Type $($bullet.Inlines.FirstInline.GetType().Name)"
 }
+
+# Populate the normal resource caches with a diamond and cycle. No network or disk writes.
+$instanceFlags = [Reflection.BindingFlags]'Instance,Public,NonPublic'
+$resource = $item.GetType()
+$project = $launcher.GetType('PCL.ResourceProject', $true)
+$projects = $project.GetField('Cache', $flags).GetValue($null)
+$versions = $resource.GetField('ProjectFilesCache', $flags).GetValue($null)
+$nodes = @{}
+foreach ($id in 'A','B','C','D') {
+    $file = [Activator]::CreateInstance($resource)
+    $file.FileName = "$id.jar"
+    $file.Id = $id
+    $file.Hash = $id.ToLowerInvariant() * 40
+    $file.Size = 42
+    $file.GameVersions = $item.GameVersions
+    $file.DownloadUrls = $item.DownloadUrls
+    $file.ModLoaders = $item.ModLoaders
+    $resource.GetField('SourcePlatform', $instanceFlags).SetValue($file, [PCLCS.ResourcePlatforms]::Modrinth)
+    $resource.GetField('SourceProjectId', $instanceFlags).SetValue($file, $id)
+    $nodes[$id] = $file
+    $projects[$id] = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($project)
+    $list = [Activator]::CreateInstance($versions.GetType().GetGenericArguments()[1])
+    $list.Add($file)
+    $versions[$id] = $list
+}
+$required = $resource.GetField('RequiredProjects', $instanceFlags)
+$required.GetValue($nodes.A).Add('B', '')
+$required.GetValue($nodes.A).Add('C', '')
+$required.GetValue($nodes.B).Add('D', 'D')
+$required.GetValue($nodes.C).Add('D', '')
+$required.GetValue($nodes.D).Add('A', '')
+$planType = $mods.GetNestedType('InstallPlan', [Reflection.BindingFlags]::NonPublic)
+$folder = [IO.Path]::Combine([IO.Path]::GetTempPath(), [guid]::NewGuid().ToString('N'))
+$plan = [Activator]::CreateInstance($planType, @($folder, $game, [Threading.CancellationToken]::None))
+$plan.Visit($nodes.A, $null)
+$plan.Visit($nodes.B, $null)
+if ($plan.Files.Count -ne 4 -or $plan.Files[0].Value.Id -ne 'D' -or $plan.Files[3].Value.Id -ne 'A') {
+    throw 'Recursive or shared dependencies were not resolved correctly.'
+}
+$required.GetValue($nodes.B)['D'] = 'wrong-version'
+$conflict = [Activator]::CreateInstance($planType, @($folder, $game, [Threading.CancellationToken]::None))
+try {
+    $conflict.Visit($nodes.B, $null)
+    throw 'An incompatible version pin was ignored.'
+} catch {
+    if ($_.Exception.GetBaseException() -isnot [IO.IOException]) { throw }
+}

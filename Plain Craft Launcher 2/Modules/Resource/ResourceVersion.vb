@@ -238,7 +238,8 @@ Public Class ResourceVersion
         If Not Platform.Flags.IsSingle Then Throw New ArgumentException($"必须指定单一平台，当前值为 {Platform}")
         Dim TargetProject = ResourceProject.FromProjectId(ProjectId, Platform)
         '获取项目对象的文件列表
-        If Not ProjectFilesCache.ContainsKey(ProjectId) Then
+        Dim Result As List(Of ResourceVersion) = Nothing
+        If Not ProjectFilesCache.TryGetValue(ProjectId, Result) Then
             Logger.Info($"开始获取项目版本列表：{ProjectId}")
             Dim ResultJsonArray As JArray = Nothing
             If Platform = ResourcePlatforms.CurseForge Then
@@ -266,11 +267,11 @@ Public Class ResourceVersion
             Else 'Modrinth
                 ResultJsonArray = DlModRequest($"https://api.modrinth.com/v2/project/{ProjectId}/version?include_changelog=false")
             End If
-            ProjectFilesCache(ProjectId) = ResultJsonArray.Select(Function(a) FromPlatformJson(a, TargetProject.Types)).
+            Result = ResultJsonArray.Select(Function(a) FromPlatformJson(a, TargetProject.Types)).
                 Where(Function(a) a.DownloadAvailable).
                 DistinctBy(Function(a) a.Id).ToList 'CurseForge 可能会重复返回相同项（#1330）
+            ProjectFilesCache(ProjectId) = Result
         End If
-        Dim Result As List(Of ResourceVersion) = ProjectFilesCache(ProjectId)
         If Not LoadDependencies Then Return Result
         '加载前置信息
         Dim Dependencies As List(Of String) = Result.SelectMany(Function(f) f.RawDependencies).Distinct().ToList

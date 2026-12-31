@@ -42,3 +42,8 @@ try {
 } finally {
     if ([IO.Directory]::Exists($fixture)) { [IO.Directory]::Delete($fixture, $true) }
 }
+
+$downloads = $page.GetMethod('DownloadsFolder', $flags).Invoke($null, $null)
+if (![IO.Path]::IsPathRooted($downloads) -or !$downloads.EndsWith('\')) {
+    throw 'The default Windows downloads folder is invalid.'
+}

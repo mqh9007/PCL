@@ -1,4 +1,3 @@
-Imports System.Net.Http
 Imports System.Windows.Controls.Primitives
 Imports System.Text.RegularExpressions
 
@@ -182,9 +181,13 @@ Friend Module PmLinkMods
             Dim Files = ResourceVersion.FromProjectId(Project.Id, Project.Platform, LoadDependencies:=False)
             Dim Hashes As New HashSet(Of String)(Files.Select(Function(f) f.Hash), StringComparer.OrdinalIgnoreCase)
             Dim HasMd5 = Hashes.Any(Function(Hash) Hash IsNot Nothing AndAlso Hash.Length = 32)
-            Dim Existing = Local.FirstOrDefault(Function(m) Hashes.Contains(m.ModrinthHash) OrElse
-                (m.Project IsNot Nothing AndAlso m.Project.IsLike(Project)) OrElse
-                (HasMd5 AndAlso Hashes.Contains(CryptographyUtils.ComputeFileHash(m.File.FullName, CryptographyUtils.HashMethod.Md5))))
+            Dim Sizes As New HashSet(Of Long)(Files.Select(Function(f) CLng(f.Size)))
+            Dim Existing = Local.FirstOrDefault(Function(m)
+                Return (m.Project IsNot Nothing AndAlso m.Project.IsLike(Project)) OrElse
+                    ((Sizes.Contains(m.File.Length) OrElse Sizes.Contains(-1)) AndAlso
+                     (Hashes.Contains(m.ModrinthHash) OrElse (HasMd5 AndAlso Hashes.Contains(
+                         CryptographyUtils.ComputeFileHash(m.File.FullName, CryptographyUtils.HashMethod.Md5)))))
+            End Function)
             If Existing IsNot Nothing Then
                 RunInUiWait(Sub() Row.Status(If(Existing.IsEnabled, "已安装", "已禁用"),
                     If(Existing.IsEnabled, Brushes.SeaGreen, Brushes.SlateGray), Existing.File.Name))
@@ -250,7 +253,11 @@ Friend Module PmLinkMods
                 If Not Instance.Modable Then Return
                 For Each Preset In Presets()
                     If IsProgramEnding OrElse McInstanceSelected IsNot Instance Then Return
-                    FindProject(Preset, Instance.Version)
+                    Try
+                        FindProject(Preset, Instance.Version)
+                    Catch ex As Exception
+                        Logger.Warn(ex, "预加载联机模组失败：" & Preset)
+                    End Try
                 Next
             Catch ex As Exception
                 Logger.Warn(ex, "预加载联机模组失败")
@@ -411,6 +418,7 @@ Friend Module PmLinkMods
         Try
             Dim Plan As New InstallPlan(Folder, Version, Token)
             For Each Item In Roots
+                If CustomTarget IsNot Nothing Then Plan.CheckOtherVersions(Item)
                 Plan.Visit(Item, CustomTarget)
             Next
             Dim Count = Plan.Files.Count
@@ -442,6 +450,17 @@ Friend Module PmLinkMods
             Local = ReadMods(Location, Game)
         End Sub
 
+        Public Sub CheckOtherVersions(Item As ResourceVersion)
+            If Local.Count = 0 Then Return
+            Dim Versions = ResourceVersion.FromProjectId(Item.SourceProjectId, Item.SourcePlatform, False)
+            Dim Other = Versions.Where(Function(v) v.Hash <> Item.Hash).ToLookup(Function(v) CLng(v.Size))
+            For Each Entry In Local
+                If Other(Entry.File.Length).Any(Function(v) MatchesHash(Entry, v.Hash)) Then
+                    Throw New IOException("已安装其他版本，请在 Mod 管理中更新或移除：" & Entry.File.Name)
+                End If
+            Next
+        End Sub
+
         '进入节点时登记，返回时下载。循环依赖与多个根共用的前置只处理一次。
         Public Sub Visit(Item As ResourceVersion, Optional CustomTarget As String = Nothing)
             Token.ThrowIfCancellationRequested()
@@ -458,7 +477,9 @@ Friend Module PmLinkMods
                     Dim ByHash = Versions.Where(Function(v) Not String.IsNullOrEmpty(v.Hash)).
                         GroupBy(Function(v) v.Hash).ToDictionary(Function(g) g.Key, Function(g) g.First(), StringComparer.OrdinalIgnoreCase)
                     Dim HasMd5 = ByHash.Keys.Any(Function(h) h.Length = 32)
+                    Dim Sizes As New HashSet(Of Long)(Versions.Select(Function(v) CLng(v.Size)))
                     For Each Entry In Local
+                        If Not Sizes.Contains(Entry.File.Length) AndAlso Not Sizes.Contains(-1) Then Continue For
                         If ByHash.TryGetValue(Entry.ModrinthHash, Pick) OrElse
                             (HasMd5 AndAlso ByHash.TryGetValue(CryptographyUtils.ComputeFileHash(Entry.File.FullName, CryptographyUtils.HashMethod.Md5), Pick)) Then
                             If Not Entry.IsEnabled Then Throw New IOException("请先启用前置模组：" & Entry.File.Name)
@@ -466,6 +487,14 @@ Friend Module PmLinkMods
                         End If
                     Next
                     If Pick Is Nothing Then
+                        Dim Project = ResourceProject.FromProjectId(Requirement.Key, Item.SourcePlatform)
+                        Dim Existing = Local.FirstOrDefault(Function(m) m.Project IsNot Nothing AndAlso m.Project.IsLike(Project))
+                        If Existing IsNot Nothing Then
+                            If Not Existing.IsEnabled OrElse Not String.IsNullOrEmpty(Requirement.Value) Then
+                                Throw New IOException("请检查已安装的前置模组：" & Existing.File.Name)
+                            End If
+                            Continue For
+                        End If
                         Pick = Versions.Where(Function(v) IsCompatible(v, Version) AndAlso
                             (String.IsNullOrEmpty(Requirement.Value) OrElse v.Id = Requirement.Value)).
                             OrderBy(Function(v) v.ReleaseType).ThenByDescending(Function(v) v.ReleaseDate).FirstOrDefault()
@@ -476,7 +505,7 @@ Friend Module PmLinkMods
                 End If
                 Visit(Pick)
             Next
-            If Local.Any(Function(m) MatchesHash(m, Item.Hash)) Then Return
+            If Local.Any(Function(m) (Item.Size <= 0 OrElse m.File.Length = Item.Size) AndAlso MatchesHash(m, Item.Hash)) Then Return
             Dim Target = If(CustomTarget, Path.Combine(Folder, Item.FileName))
             If Not Targets.Add(Target) OrElse File.Exists(Target) OrElse File.Exists(Target & ".disabled") OrElse File.Exists(Target & ".old") Then
                 Throw New IOException("模组文件已存在或存在同名冲突：" & Target)
