@@ -69,6 +69,20 @@ Friend Module ModSecret
             If ThemeNow = NewTheme AndAlso NewTheme >= 0 Then Return
             If NewTheme >= 0 Then ThemeNow = NewTheme
 
+            If ThemeDontClick = 1 Then
+                ColorSat = 0
+                ColorLightAdjust = 30
+            ElseIf ThemeDontClick = 2 Then
+                ColorHue = (ColorHue + 9) Mod 360
+                ColorSat = 95
+                ColorLightAdjust = 0
+            ElseIf ThemeNow = 13 Then
+                ColorHue = 32
+                ColorHueTopbarDelta = 55
+            ElseIf NewTheme >= 0 Then
+                ColorHue = 210
+                ColorHueTopbarDelta = 0
+            End If
             Color1 = New MyColor().FromHSL2(ColorHue, ColorSat * 0.2, 25 + ColorLightAdjust * 0.3)
             Color2 = New MyColor().FromHSL2(ColorHue, ColorSat, 45 + ColorLightAdjust)
             Color3 = New MyColor().FromHSL2(ColorHue, ColorSat, 55 + ColorLightAdjust)
@@ -132,12 +146,16 @@ Friend Module ModSecret
         End Sub)
     End Sub
     Friend Sub ThemeCheckAll(EffectSetup As Boolean)
+        If EffectSetup AndAlso FrmSetupUI IsNot Nothing Then FrmSetupUI.RadioLauncherTheme13.IsEnabled = ThemeCheckOne(13)
     End Sub
     Friend Function ThemeCheckOne(Id As Integer) As Boolean
-        Return True
+        Return Id <> 13 OrElse Settings.Get(Of Boolean)("PmLuckyTheme")
     End Function
     Friend Function ThemeUnlock(Id As Integer, Optional ShowDoubleHint As Boolean = True, Optional UnlockHint As String = Nothing) As Boolean
-        Return False
+        If Id <> 13 OrElse ThemeCheckOne(13) Then Return False
+        Settings.Set("PmLuckyTheme", True)
+        RunInUi(Sub() ThemeCheckAll(True))
+        Return True
     End Function
 
 #End Region

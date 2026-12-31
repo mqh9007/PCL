@@ -14,6 +14,7 @@ Public Class Settings
         New Setting("HintHide", False, Source:=Sources.Registry),
         New Setting("HintHandInstall", False, Source:=Sources.Registry),
         New Setting("HintBuy", False, Source:=Sources.Registry),
+        New Setting("PmLuckyTheme", False, Source:=Sources.Registry),
         New Setting("HintClearRubbish", 0, Source:=Sources.Registry),
         New Setting("HintUpdateMod", False, Source:=Sources.Registry),
         New Setting("HintCustomCommand", False, Source:=Sources.Registry),

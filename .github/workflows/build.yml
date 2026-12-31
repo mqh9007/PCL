@@ -188,12 +188,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           zip -j "release/PCL-PM-$GITHUB_REF_NAME.zip" 'release/Plain Craft Launcher 2.exe'
-          notes=(--generate-notes)
           notes_file=".github/release-notes/$GITHUB_REF_NAME.md"
-          if [[ -f "$notes_file" ]]; then
-            notes=(--notes-file "$notes_file")
-          fi
+          # 每项只写修改的功能，例如「重构百宝箱」。
+          test -s "$notes_file" || { echo "::error::请提供本版功能列表"; exit 1; }
           gh release create "$GITHUB_REF_NAME" \
             'release/Plain Craft Launcher 2.exe#Plain Craft Launcher 2.exe' \
             "release/PCL-PM-$GITHUB_REF_NAME.zip" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" "${notes[@]}" --latest
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$notes_file" --latest
