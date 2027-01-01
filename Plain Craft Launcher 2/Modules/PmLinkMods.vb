@@ -316,7 +316,7 @@ Friend Module PmLinkMods
     End Function
 
     Private Function IsCompatible(Item As ResourceVersion, Version As McVersion) As Boolean
-        Return Item.DownloadAvailable AndAlso Item.GameVersions.Contains(Version.VanillaName, StringComparer.OrdinalIgnoreCase) AndAlso
+        Return Item.DownloadAvailable AndAlso If(Item.FileGameVersions, Item.GameVersions).Contains(Version.VanillaName, StringComparer.OrdinalIgnoreCase) AndAlso
             (Item.ModLoaders And Version.ModLoaders) <> ModLoaders.None AndAlso
             Item.DownloadUrls.Any() AndAlso Regex.IsMatch(If(Item.Hash, ""), "\A(?:[0-9a-f]{32}|[0-9a-f]{40})\z", RegexOptions.IgnoreCase) AndAlso
             Item.Size > 0 AndAlso
@@ -468,7 +468,7 @@ Friend Module PmLinkMods
             If Seen.ContainsKey(Key) Then Return
             Seen.Add(Key, Item)
             If Not Hashes.Add(Item.Hash) Then Return
-            For Each Requirement In Item.RequiredProjects
+            For Each Requirement In Item.Required
                 Token.ThrowIfCancellationRequested()
                 Dim DepKey = Item.SourcePlatform.ToString() & ":" & Requirement.Key
                 Dim Pick As ResourceVersion = Nothing

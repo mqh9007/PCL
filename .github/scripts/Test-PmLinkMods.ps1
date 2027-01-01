@@ -84,7 +84,7 @@ foreach ($id in 'A','B','C','D') {
     $list.Add($file)
     $versions[$id] = $list
 }
-$required = $resource.GetField('RequiredProjects', $instanceFlags)
+$required = $resource.GetField('Required', $instanceFlags)
 $required.GetValue($nodes.A).Add('B', '')
 $required.GetValue($nodes.A).Add('C', '')
 $required.GetValue($nodes.B).Add('D', 'D')
