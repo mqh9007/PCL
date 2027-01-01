@@ -13,8 +13,12 @@ Public Class PageDownloadInstall
     End Sub
 
     Public Overridable Sub LoaderInit() Handles Me.Initialized
-        ControlInit()
-        PageLoaderInit(LoadMinecraft, PanLoad, PanAllBack, Nothing, DlClientListLoader, AddressOf LoadMinecraft_OnFinish)
+        If Not CanDownloadMc Then
+            PageLoaderInit(LoadMinecraft, PanLoad, PanAllBack, Nothing, New LoaderTask(Of String, DlClientListResult)("关闭下载", Sub() Throw New Exception(McDownloadLoginRequiredMessage)), AddressOf LoadMinecraft_OnFinish)
+        Else
+            ControlInit()
+            PageLoaderInit(LoadMinecraft, PanLoad, PanAllBack, Nothing, DlClientListLoader, AddressOf LoadMinecraft_OnFinish)
+        End If
     End Sub
 
     Private IsLoad As Boolean = False

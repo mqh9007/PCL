@@ -270,7 +270,7 @@ GroupDone:
         End If
         '实例化每个元素
         For Each Version In Versions
-            If TargetResourceType = ResourceTypes.ModPack Then
+            If TargetResourceType = ResourceTypes.ModPack AndAlso CanDownloadMc Then
                 Stack.Children.Add(Version.ToListItem(AddressOf Install_Click, AddressOf Save_Click, IsBadDisplay:=HasDuplicates))
             Else
                 Stack.Children.Add(Version.ToListItem(AddressOf Save_Click, IsBadDisplay:=HasDuplicates))

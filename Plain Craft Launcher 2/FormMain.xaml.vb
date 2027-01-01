@@ -1111,6 +1111,10 @@ Public Class FormMain
                     RunInUi(Sub() FrmMain.PageChange(FormMain.PageType.TaskManager))
                     Return
                 Catch ex As Exception
+                    If Not CanDownloadMc AndAlso ex.Message = McDownloadLoginRequiredMessage Then
+                        Hint(ex.Message, HintType.Red)
+                        Return
+                    End If
                     If ex.IsCanceled Then Return
                     '安装失败，继续往后尝试
                 End Try

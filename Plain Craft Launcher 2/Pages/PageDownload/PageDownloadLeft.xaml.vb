@@ -21,7 +21,10 @@ Public Class PageDownloadLeft
         If ID = -1 Then ID = PageID
         Select Case ID
             Case FormMain.PageSubType.DownloadInstall
-                If FrmDownloadInstall Is Nothing Then FrmDownloadInstall = New PageDownloadInstall
+                '首次正版登录后，重新创建之前被禁用的安装页
+                If FrmDownloadInstall Is Nothing OrElse (FrmDownloadInstall.LoadMinecraft.State IsNot DlClientListLoader AndAlso CanDownloadMc) Then
+                    FrmDownloadInstall = New PageDownloadInstall
+                End If
                 Return FrmDownloadInstall
             Case FormMain.PageSubType.DownloadMod
                 If FrmDownloadMod Is Nothing Then FrmDownloadMod = New PageDownloadMod
